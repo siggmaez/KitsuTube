@@ -21,7 +21,7 @@ import java.util.zip.ZipFile;
 /**
  * The changes KitsuTube makes to the manifest and the resources of an apk.
  *
- *     java -cp ARSCLib.jar Layer.java in.apk outFolder values.txt settings.xml-path...
+ *     java -cp ARSCLib.jar Layer.java in.apk outFolder values.txt newPackage settings.xml-path...
  *
  * values.txt holds lines "type name kind number", kind being dp or ref.
  * Only the files that changed are written, under their names in the apk.
@@ -31,7 +31,9 @@ public final class Layer {
     private static final int THEME = 0x01010000, LABEL = 0x01010001, NAME = 0x01010003,
             EXPORTED = 0x01010010, AUTHORITIES = 0x01010018, MIME_TYPE = 0x01010026,
             TARGET_PACKAGE = 0x01010021, TARGET_CLASS = 0x0101002f, TITLE = 0x010101e1,
-            KEY = 0x010101e8, FOREGROUND_TYPE = 0x01010599;
+            KEY = 0x010101e8, FOREGROUND_TYPE = 0x01010599,
+            PERMISSION = 0x01010006, TARGET_ACTIVITY = 0x01010202, BACKUP_AGENT = 0x0101027f,
+            VALUE = 0x01010024;
 
     private static File out;
 
@@ -39,8 +41,12 @@ public final class Layer {
         out = new File(args[1]);
         try (ZipFile apk = new ZipFile(args[0])) {
             AndroidManifestBlock manifest = AndroidManifestBlock.load(open(apk, "AndroidManifest.xml"));
-            String own = manifest.getPackageName();
+            String old = manifest.getPackageName();
+            String own = args[3];
+            rename(manifest.getManifestElement(), old, own);
+            manifest.setPackageName(own);
             declare(manifest, own);
+            microg(manifest);
             manifest.setMinSdkVersion(31);
             manifest.refreshFull();
             save("AndroidManifest.xml", manifest.getBytes());
@@ -51,7 +57,7 @@ public final class Layer {
             save("resources.arsc", table.getBytes());
 
             int rows = 0;
-            for (int i = 3; i < args.length; i++) {
+            for (int i = 4; i < args.length; i++) {
                 ResXmlDocument screen = new ResXmlDocument();
                 screen.readBytes(new com.reandroid.arsc.io.BlockReader(open(apk, args[i])));
                 if (addRow(screen.getDocumentElement(), own)) {
@@ -63,6 +69,64 @@ public final class Layer {
             if (rows == 0) throw new IllegalStateException("no settings screen took the KitsuTube row");
             System.out.println("package " + own);
         }
+    }
+
+    /**
+     * Another package, so that it installs beside YouTube: class names are made full
+     * first, then everything two apps may not both declare gets the new name.
+     */
+    private static void rename(ResXmlElement element, String old, String own) {
+        String tag = element.getName();
+        for (ResXmlAttribute attribute : attributes(element)) {
+            int id = attribute.getNameId();
+            if (attribute.getValueType() != ValueType.STRING) continue;
+            String value = attribute.getValueAsString();
+            if (value == null) continue;
+            boolean isClass = id == NAME && (tag.equals("activity") || tag.equals("service")
+                    || tag.equals("receiver") || tag.equals("provider") || tag.equals("application")
+                    || tag.equals("activity-alias")) || id == TARGET_ACTIVITY || id == BACKUP_AGENT;
+            if (isClass) {
+                if (value.startsWith(".")) attribute.setValueAsString(old + value);
+                else if (value.indexOf('.') < 0) attribute.setValueAsString(old + "." + value);
+                continue;
+            }
+            if (id == AUTHORITIES) {
+                attribute.setValueAsString(value.startsWith(old) ? own + value.substring(old.length())
+                        : own + "." + value);
+            } else if (value.startsWith("com.google.android.c2dm") || value.startsWith(
+                    "com.google.android.providers.gsf.permission")) {
+                attribute.setValueAsString("app.revanced" + value.substring("com.google".length()));
+            } else if (value.startsWith(old + ".") && (tag.equals("permission") || tag.equals("uses-permission")
+                    || id == PERMISSION || tag.equals("permission-group"))) {
+                attribute.setValueAsString(own + value.substring(old.length()));
+            }
+        }
+        Iterator<ResXmlElement> children = element.getElements();
+        while (children.hasNext()) rename(children.next(), old, own);
+    }
+
+    private static List<ResXmlAttribute> attributes(ResXmlElement element) {
+        List<ResXmlAttribute> all = new ArrayList<>();
+        Iterator<ResXmlAttribute> each = element.getAttributes();
+        while (each.hasNext()) all.add(each.next());
+        return all;
+    }
+
+    /** MicroG answers for the app as if it were Google's own YouTube. */
+    private static void microg(AndroidManifestBlock manifest) {
+        ResXmlElement app = manifest.getApplicationElement();
+        String[][] data = {
+                {"app.revanced.android.gms.SPOOFED_PACKAGE_NAME", "com.google.android.youtube"},
+                {"app.revanced.android.gms.SPOOFED_PACKAGE_SIGNATURE", "24bb24c05e47e0aefa68a58a766179d9b613a600"}};
+        for (String[] pair : data) {
+            ResXmlElement meta = app.newElement("meta-data");
+            text(meta, "name", NAME, pair[0]);
+            text(meta, "value", VALUE, pair[1]);
+        }
+        ResXmlElement queries = manifest.getManifestElement().newElement("queries");
+        text(queries.newElement("package"), "name", NAME, "app.revanced.android.gms");
+        ResXmlElement install = manifest.getManifestElement().newElement("uses-permission");
+        text(install, "name", NAME, "android.permission.REQUEST_INSTALL_PACKAGES");
     }
 
     private static InputStream open(ZipFile apk, String name) throws Exception {
@@ -117,29 +181,17 @@ public final class Layer {
         return activity;
     }
 
-    /** A "KitsuTube" row just above the row of the Morphe patches. */
-    private static boolean addRow(ResXmlElement parent, String own) {
-        int index = 0;
-        Iterator<ResXmlElement> children = parent.getElements();
-        List<ResXmlElement> seen = new ArrayList<>();
-        while (children.hasNext()) seen.add(children.next());
-        for (ResXmlElement child : seen) {
-            ResXmlAttribute key = child.searchAttributeByResourceId(KEY);
-            if (key != null && "morphe_settings_root".equals(key.getValueAsString())) {
-                ResXmlElement row = parent.newElementAt(index, child.getName(true));
-                text(row, "title", TITLE, "KitsuTube");
-                text(row, "key", KEY, "kitsutube_settings_root");
-                ResXmlElement intent = row.newElement("intent");
-                text(intent, "targetPackage", TARGET_PACKAGE, own);
-                text(intent, "targetClass", TARGET_CLASS, "cat.kitsune.tube.SettingsActivity");
-                return true;
-            }
-            index++;
-        }
-        for (ResXmlElement child : seen) {
-            if (addRow(child, own)) return true;
-        }
-        return false;
+    /** A "KitsuTube" row at the top of the settings screen. */
+    private static boolean addRow(ResXmlElement screen, String own) {
+        Iterator<ResXmlElement> children = screen.getElements();
+        if (!children.hasNext()) return false;
+        ResXmlElement row = screen.newElementAt(0, "Preference");
+        text(row, "title", TITLE, "KitsuTube");
+        text(row, "key", KEY, "kitsutube_settings_root");
+        ResXmlElement intent = row.newElement("intent");
+        text(intent, "targetPackage", TARGET_PACKAGE, own);
+        text(intent, "targetClass", TARGET_CLASS, "cat.kitsune.tube.SettingsActivity");
+        return true;
     }
 
     private static void restyle(TableBlock table, List<String> lines) {

@@ -2,8 +2,8 @@
 
     python build.py path/to/youtube-21.35.448.apk
 
-The stock apk is patched with Morphe, KitsuTube is layered on top, the result is
-signed, and the patch that turns the stock apk into it is written and checked.
+KitsuTube's own patches are applied to the stock apk, the mod is layered on top,
+the result is signed, and the patch that turns the stock apk into it is written and checked.
 
 Needs Python 3 with bsdiff4, a JDK and the Android SDK (build-tools, one
 platform). Everything else is downloaded into tools/ and checked by SHA-256.
@@ -35,16 +35,20 @@ DIST = os.path.join(ROOT, "dist")
 VERSION = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
 
 BASE_VERSION = "21.35.448"
+PACKAGE = "cat.kitsune.youtube"
 BASE_SHA256_CERT = "5aad2bee6db95d17e05a08d7d1e64c10a1511879154483916b6ae6c7fd9cb0c6"
 MIN_SDK = 31
 
 GH = "https://github.com/"
+GOOGLE = "https://dl.google.com/dl/android/maven2/com/android/tools/smali/"
 MAVEN = "https://repo1.maven.org/maven2/"
 DOWNLOADS = {
-    "morphe-cli.jar": (GH + "MorpheApp/morphe-cli/releases/download/v2.7.0/morphe-desktop-2.7.0-all.jar",
-                       "7d6a28a58bd772f80646f6c4aa3bf5fae7836ded0702705750a5bd5d6144b583"),
-    "patches.mpp": (GH + "MorpheApp/morphe-patches/releases/download/v2.5.0/patches-2.5.0.mpp",
-                    "e9add83341dca919f32dc565a52aadbec3abd55cea47745bdc0f7e84a49a0412"),
+    "microg.apk": (GH + "ReVanced/GmsCore/releases/download/v0.3.13.2.250932/"
+                   "app.revanced.android.gms-250932004-signed.apk", "62119f040d629a9cd3225f280649a464936730c6466cafb5b9dd5ded14269a65"),
+    "dexlib2.jar": (GOOGLE + "smali-dexlib2/3.0.9/smali-dexlib2-3.0.9.jar", "8b547506f62f91d74b70f4beb4989b99e1ff61fc50b2525e9796ca35f0a351dc"),
+    "smali-util.jar": (GOOGLE + "smali-util/3.0.9/smali-util-3.0.9.jar", "4673762894ba4156081fc5c642f74d6e78aef8b1a9c7702d691e3171d8cc1153"),
+    "guava.jar": (MAVEN + "com/google/guava/guava/31.1-android/guava-31.1-android.jar", "32ac2ed709d96d278b5d2e3e5cea178fa4939939c525fb647532f013308db309"),
+    "failureaccess.jar": (MAVEN + "com/google/guava/failureaccess/1.0.1/failureaccess-1.0.1.jar", "a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26"),
     "extractor.jar": ("https://jitpack.io/com/github/TeamNewPipe/NewPipeExtractor/v0.27.1/"
                       "NewPipeExtractor-v0.27.1.jar", None),
     "nanojson.jar": ("https://jitpack.io/com/github/TeamNewPipe/nanojson/"
@@ -163,26 +167,24 @@ def deflate_many(blobs):
         return out
 
 
-def morphe(stock):
-    """The stock apk with Morphe's patches: what makes a re-signed YouTube run at all."""
-    out = os.path.join(WORK, "morphe.apk")
-    stamp = out + ".sha256"
-    wanted = sha256(stock) + DOWNLOADS["patches.mpp"][1]
-    if os.path.exists(out) and os.path.exists(stamp) and open(stamp).read() == wanted:
-        say("morphe: reusing " + out)
-        return out
-    result = os.path.join(WORK, "morphe.json")
-    say("morphe: patching (a few minutes)")
-    run("java", "-jar", tool("morphe-cli.jar"), "patch", "-p", tool("patches.mpp"),
-        "-e", "Custom branding", "-OcustomName=KitsuTube",
-        "--unsigned", "-t", os.path.join(WORK, "morphe-tmp"), "-r", result, "-o", out, stock)
-    report = json.load(open(result, encoding="utf-8"))
-    if not report["success"] or report["failedPatches"]:
-        sys.exit("morphe failed: %s" % report["failedPatches"])
-    say("morphe: %d patches applied" % len(report["appliedPatches"]))
-    with open(stamp, "w") as handle:
-        handle.write(wanted)
-    return out
+def code(stock):
+    """Our changes to YouTube's own dex files: name -> bytes of those that changed."""
+    libs = os.pathsep.join(tool(n) for n in ("dexlib2.jar", "smali-util.jar", "guava.jar", "failureaccess.jar"))
+    manifest = run(Sdk().aapt2, "dump", "xmltree", tool("microg.apk"), "--file", "AndroidManifest.xml")
+    names = os.path.join(WORK, "microg-names.txt")
+    with open(names, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(sorted(set(re.findall(r'"(app\.revanced[^"]*)"', manifest)))))
+    out = os.path.join(WORK, "patched-dex")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    say("code: patching")
+    say(run("java", "-Xmx6g", "-cp", libs, os.path.join(ROOT, "tooling", "Patch.java"),
+            stock, out, PACKAGE, names).strip())
+    changed = {}
+    for name in os.listdir(out):
+        with open(os.path.join(out, name), "rb") as handle:
+            changed[name] = handle.read()
+    return changed
 
 
 # ---------------------------------------------------------------------- code
@@ -270,7 +272,7 @@ def layer(sdk, base_path):
     out = os.path.join(WORK, "layer")
     shutil.rmtree(out, ignore_errors=True)
     say(run("java", "-Xmx3g", "-cp", tool("arsclib.jar"), os.path.join(ROOT, "tooling", "Layer.java"),
-            base_path, out, values, *screens).strip())
+            base_path, out, values, PACKAGE, *screens).strip())
 
     changed = {}
     for folder, _, names in os.walk(out):
@@ -306,11 +308,11 @@ def main():
     if "versionName='%s'" % BASE_VERSION not in badging:
         sys.exit("this build is made for YouTube %s" % BASE_VERSION)
 
-    patched = morphe(args.apk)
-    changed = layer(sdk, patched)
+    changed = code(args.apk)
+    changed.update(layer(sdk, args.apk))
     unaligned = os.path.join(WORK, "unaligned.apk")
     say("assemble: %d files differ from the stock apk"
-        % apkfile.assemble(args.apk, patched, changed, unaligned, deflate_many))
+        % apkfile.assemble(args.apk, args.apk, changed, unaligned, deflate_many))
 
     name = "KitsuTube-%s-yt%s" % (VERSION, BASE_VERSION)
     apk = os.path.join(DIST, name + ".apk")
