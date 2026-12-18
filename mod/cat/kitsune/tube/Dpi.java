@@ -50,6 +50,9 @@ final class Dpi {
     /** The way that worked last, by site. */
     private static final Map<String, Integer> worked = new ConcurrentHashMap<>();
     private static volatile int resolver;
+    /** Only through the relay / the relay first, the ways of splitting when it does not answer. */
+    static volatile boolean relayOnly, relayFirst;
+    private static volatile long relayDown;
     private static ServerSocket server;
     private static ExecutorService pool;
 
@@ -263,7 +266,14 @@ final class Dpi {
         ExecutorService run = Executors.newFixedThreadPool(hosts.length);
         List<java.util.concurrent.Future<String>> parts = new ArrayList<>();
         for (String host : hosts) parts.add(run.submit(() -> checkHost(host)));
-        StringBuilder report = new StringBuilder();
+        StringBuilder report = new StringBuilder("Сервер KitsuTube\n");
+        long t = System.currentTimeMillis();
+        try {
+            Relay.open("www.youtube.com", 443).close();
+            report.append("  отвечает (").append(System.currentTimeMillis() - t).append(" мс)\n");
+        } catch (IOException no) {
+            report.append("  не отвечает: ").append(no.getMessage()).append('\n');
+        }
         for (int i = 0; i < hosts.length; i++) {
             try {
                 report.append(parts.get(i).get(45, java.util.concurrent.TimeUnit.SECONDS));
@@ -382,6 +392,19 @@ final class Dpi {
                 int port = Integer.parseInt(first[1].substring(colon + 1));
                 near.getOutputStream().write("HTTP/1.1 200 Connection established\r\n\r\n"
                         .getBytes(StandardCharsets.US_ASCII));
+                if (relayOnly || relayFirst && System.currentTimeMillis() - relayDown > 60_000) {
+                    Relay relay = null;
+                    try {
+                        relay = Relay.open(host, port);
+                    } catch (IOException none) {
+                        relayDown = System.currentTimeMillis();
+                        if (relayOnly) throw none;
+                    }
+                    if (relay != null) {
+                        tunnel(near, from, relay, null);
+                        return;
+                    }
+                }
                 byte[] hello = port == 443 ? record(from) : null;
                 if (hello != null && hello.length > 5 && hello[0] == 0x16) {
                     Answered answered = dial(host, port, hello);
@@ -413,6 +436,31 @@ final class Dpi {
                     // going away anyway
                 }
             }
+        }
+    }
+
+    private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first) throws IOException {
+        try {
+            if (first != null) relay.send(first, 0, first.length);
+            served.incrementAndGet();
+            pool.execute(() -> {
+                try {
+                    byte[] buffer = new byte[16384];
+                    OutputStream to = near.getOutputStream();
+                    for (int n; (n = relay.read(buffer)) > 0; ) to.write(buffer, 0, n);
+                    near.shutdownOutput();
+                } catch (IOException closed) {
+                    try {
+                        near.close();
+                    } catch (IOException ignored) {
+                        // going away anyway
+                    }
+                }
+            });
+            byte[] buffer = new byte[16384];
+            for (int n; (n = from.read(buffer)) > 0; ) relay.send(buffer, 0, n);
+        } finally {
+            relay.close();
         }
     }
 
@@ -459,7 +507,9 @@ final class Dpi {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length > 0) {
+        if (args.length > 0 && args[0].equals("relay")) {
+            relayOnly = true;
+        } else if (args.length > 0) {
             System.out.println(check());
             return;
         }

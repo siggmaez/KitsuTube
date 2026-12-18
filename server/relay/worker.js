@@ -1,0 +1,68 @@
+// KitsuTube relay: a WebSocket in, a TCP connection to YouTube's own servers out.
+// The app talks TLS to Google through it, so this sees only encrypted bytes.
+// It will not connect anywhere else: only the names below, only ports 443 and 80.
+import { connect } from 'cloudflare:sockets';
+
+const ALLOWED = ['youtube.com', 'googlevideo.com', 'ytimg.com', 'ggpht.com', 'googleapis.com',
+  'gstatic.com', 'google.com', 'googleusercontent.com', 'youtube-nocookie.com', 'withyoutube.com'];
+
+// Only the app knows how to sign a request: (host, port, time) with the key set as the RELAY_KEY secret.
+// The key ships inside the app, so this keeps out scripts and generic proxy clients, not a determined person.
+async function signed(env, host, port, t, s) {
+  if (!env.RELAY_KEY || !/^\d{10}$/.test(t) || Math.abs(Date.now() / 1000 - Number(t)) > 120) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.RELAY_KEY),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${host}|${port}|${t}`)));
+  const hex = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
+  let diff = hex.length ^ s.length;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ (s.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+function allowed(host) {
+  return /^[a-z0-9.-]{3,253}$/.test(host) && ALLOWED.some((d) => host === d || host.endsWith('.' + d));
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/') return new Response('KitsuTube relay');
+    if (url.pathname !== '/r' || req.headers.get('Upgrade') !== 'websocket') {
+      return new Response('not found', { status: 404 });
+    }
+    const host = (url.searchParams.get('h') || '').toLowerCase();
+    const port = Number(url.searchParams.get('p') || 443);
+    if (!allowed(host) || (port !== 443 && port !== 80)) return new Response('refused', { status: 403 });
+
+    if (!(await signed(env, host, port, url.searchParams.get('t') || '', url.searchParams.get('s') || ''))) {
+      return new Response('refused', { status: 403 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, ws] = Object.values(pair);
+    ws.accept();
+    let sock;
+    try {
+      sock = connect({ hostname: host, port });
+    } catch (e) {
+      return new Response('unreachable', { status: 502 });
+    }
+    const out = sock.writable.getWriter();
+    const end = () => {
+      try { ws.close(1000, 'done'); } catch (e) { /* already closed */ }
+      try { sock.close(); } catch (e) { /* already closed */ }
+    };
+    ws.addEventListener('message', (m) => {
+      const data = typeof m.data === 'string' ? new TextEncoder().encode(m.data) : new Uint8Array(m.data);
+      out.write(data).catch(end);
+    });
+    ws.addEventListener('close', end);
+    ws.addEventListener('error', end);
+    sock.readable.pipeTo(new WritableStream({
+      write(chunk) { ws.send(chunk); },
+      close: end,
+      abort: end,
+    })).catch(end);
+    return new Response(null, { status: 101, webSocket: client });
+  },
+};

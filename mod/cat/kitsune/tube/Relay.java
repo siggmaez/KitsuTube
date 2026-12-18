@@ -1,0 +1,165 @@
+/*
+ * KitsuTube (GPL-3.0). A tunnel to YouTube's servers through KitsuTube's own relay
+ * (server/relay): one WebSocket per connection, carrying the bytes of the app's TLS.
+ * The relay only sees encrypted data and only connects to Google's own names.
+ */
+package cat.kitsune.tube;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
+final class Relay {
+
+    static final String HOST = "kitsutube-relay.sonic-nurali.workers.dev";
+    private static final String KEY = "17749bff048cf6167af2b7d7d5dd1c27146b11343fa299bf";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final Socket socket;
+    private final DataInputStream in;
+    private final OutputStream out;
+    private byte[] left = new byte[0];
+    private int leftAt;
+    private boolean ended;
+
+    private Relay(Socket socket) throws IOException {
+        this.socket = socket;
+        in = new DataInputStream(socket.getInputStream());
+        out = socket.getOutputStream();
+    }
+
+    static Relay open(String host, int port) throws IOException {
+        IOException last = new IOException("relay: no address");
+        for (InetAddress address : Dpi.resolve(HOST)) {
+            Socket plain = new Socket(Proxy.NO_PROXY);
+            try {
+                plain.connect(new InetSocketAddress(address, 443), 5000);
+                plain.setTcpNoDelay(true);
+                SSLSocket tls = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+                        .createSocket(plain, HOST, 443, true);
+                tls.setSoTimeout(10000);
+                tls.startHandshake();
+                byte[] key = new byte[16];
+                RANDOM.nextBytes(key);
+                String t = String.valueOf(System.currentTimeMillis() / 1000);
+                String request = "GET /r?h=" + host + "&p=" + port + "&t=" + t + "&s=" + sign(host + "|" + port + "|" + t)
+                        + " HTTP/1.1\r\nHost: " + HOST
+                        + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
+                        + Base64.getEncoder().encodeToString(key) + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+                tls.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+                tls.getOutputStream().flush();
+                String head = head(tls.getInputStream());
+                if (!head.startsWith("HTTP/1.1 101")) throw new IOException("relay: " + head.split("\r\n")[0]);
+                tls.setSoTimeout(0);
+                return new Relay(tls);
+            } catch (IOException no) {
+                plain.close();
+                last = no;
+            }
+        }
+        throw last;
+    }
+
+    private static String sign(String text) throws IOException {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : mac.doFinal(text.getBytes(StandardCharsets.UTF_8))) hex.append(String.format("%02x", b));
+            return hex.toString();
+        } catch (java.security.GeneralSecurityException impossible) {
+            throw new IOException(impossible);
+        }
+    }
+
+    private static String head(InputStream in) throws IOException {
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        int end = 0;
+        while (end != 0x0d0a0d0a) {
+            int next = in.read();
+            if (next < 0 || head.size() > 8192) throw new IOException("relay: no answer");
+            head.write(next);
+            end = end << 8 | next;
+        }
+        return new String(head.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    /** One binary message per call, masked as a client has to. */
+    synchronized void send(byte[] data, int from, int length) throws IOException {
+        for (int at = 0; at < length || length == 0; ) {
+            int n = Math.min(16384, length - at);
+            byte[] frame = new byte[n + 8];
+            frame[0] = (byte) 0x82;
+            int head = 2;
+            if (n < 126) {
+                frame[1] = (byte) (0x80 | n);
+            } else {
+                frame[1] = (byte) (0x80 | 126);
+                frame[2] = (byte) (n >> 8);
+                frame[3] = (byte) n;
+                head = 4;
+            }
+            byte[] mask = new byte[4];
+            RANDOM.nextBytes(mask);
+            System.arraycopy(mask, 0, frame, head, 4);
+            for (int i = 0; i < n; i++) frame[head + 4 + i] = (byte) (data[from + at + i] ^ mask[i & 3]);
+            out.write(frame, 0, head + 4 + n);
+            at += n;
+            if (length == 0) break;
+        }
+        out.flush();
+    }
+
+    /** The next bytes the server sent, or -1 at the end. */
+    int read(byte[] into) throws IOException {
+        while (leftAt >= left.length) {
+            if (ended) return -1;
+            int b0 = in.read();
+            if (b0 < 0) return -1;
+            int opcode = b0 & 0x0f;
+            int size = in.readUnsignedByte() & 0x7f;
+            if (size == 126) size = in.readUnsignedShort();
+            else if (size == 127) size = (int) in.readLong();
+            byte[] payload = new byte[size];
+            in.readFully(payload);
+            if (opcode == 8) {
+                ended = true;
+                return -1;
+            }
+            if (opcode == 9) {
+                synchronized (this) {
+                    out.write(new byte[]{(byte) 0x8a, (byte) 0x80, 0, 0, 0, 0});
+                    out.flush();
+                }
+                continue;
+            }
+            if (opcode == 1 || opcode == 2 || opcode == 0) {
+                left = payload;
+                leftAt = 0;
+            }
+        }
+        int n = Math.min(into.length, left.length - leftAt);
+        System.arraycopy(left, leftAt, into, 0, n);
+        leftAt += n;
+        return n;
+    }
+
+    void close() {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // going away anyway
+        }
+    }
+}

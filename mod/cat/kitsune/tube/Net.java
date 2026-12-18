@@ -30,14 +30,15 @@ final class Net {
     private static final String[] CODES = {"KZ", "US", "DE", "NL", "TR", "PL", "GB", "JP", "RU", "UA", "UZ", "KG", null};
 
     /** The numbers are what is saved, so new ones go at the end. */
-    static final int DIRECT = 0, BYPASS = 1, OWN = 2, AUTO = 3;
-    static final String[] ROUTES = {"Напрямую", "Обход блокировки", "Свой прокси", "Авто"};
+    static final int DIRECT = 0, BYPASS = 1, OWN = 2, AUTO = 3, RELAY = 4;
+    static final String[] ROUTES = {"Напрямую", "Обход блокировки", "Свой прокси", "Авто", "Через сервер KitsuTube"};
     static final String[] ROUTE_NOTES = {"Как обычный YouTube",
             "Защищённый DNS и разделённый первый пакет, без чужих серверов",
             "HTTP-прокси без пароля, адрес и порт",
-            "Обход включается сам с российской SIM, иначе напрямую"};
+            "Обход включается сам с российской SIM, иначе напрямую",
+            "Трафик YouTube идёт через сервер KitsuTube, если без него не открывается"};
     /** The order they are offered in. */
-    static final int[] ORDER = {AUTO, BYPASS, DIRECT, OWN};
+    static final int[] ORDER = {AUTO, RELAY, BYPASS, DIRECT, OWN};
 
     private static final String[] RUSSIAN_ZONES = {"Europe/Moscow", "Europe/Kaliningrad", "Europe/Samara",
             "Europe/Volgograd", "Europe/Saratov", "Europe/Ulyanovsk", "Europe/Astrakhan", "Europe/Kirov",
@@ -79,6 +80,9 @@ final class Net {
         region(c, region(c));
         int route = route(c);
         if (route == AUTO) route = inRussia(c) ? BYPASS : DIRECT;
+        Dpi.relayFirst = route == BYPASS && Style.pick(c, "route", ROUTES, AUTO) == AUTO;
+        Dpi.relayOnly = route == RELAY;
+        if (route == RELAY) route = BYPASS;
         try {
             if (route == BYPASS) {
                 use("127.0.0.1", String.valueOf(Dpi.listen(0)));
