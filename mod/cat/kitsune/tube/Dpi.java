@@ -298,7 +298,7 @@ final class Dpi {
         long t = System.currentTimeMillis();
         try {
             Relay.open("www.youtube.com", 443).close();
-            report.append("  отвечает (").append(System.currentTimeMillis() - t).append(" мс)\n");
+            report.append("  отвечает (").append(System.currentTimeMillis() - t).append(" мс)").append(Relay.info).append('\n');
         } catch (IOException no) {
             report.append("  не отвечает: ").append(no.getMessage()).append('\n');
         }

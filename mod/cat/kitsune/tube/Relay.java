@@ -75,7 +75,10 @@ final class Relay {
                 byte[] bytes = request.getBytes(StandardCharsets.US_ASCII);
                 tls.write(bytes, 0, bytes.length);
                 String head = head(tls.input());
-                if (!head.startsWith("HTTP/1.1 101")) throw new IOException("relay: " + head.split("\r\n")[0]);
+                info = header(head, "X-Colo") + header(head, "Cf-Placement") + header(head, "X-Why");
+                if (!head.startsWith("HTTP/1.1 101")) {
+                    throw new IOException("relay: " + head.split("\r\n")[0] + info);
+                }
                 plain.setSoTimeout(0);
                 if (now >= 0) way = now;
                 return new Relay(tls);
@@ -85,6 +88,18 @@ final class Relay {
             }
         }
         throw last;
+    }
+
+    /** Where the relay answered and ran, from its last answer. */
+    static volatile String info = "";
+
+    private static String header(String head, String name) {
+        for (String line : head.split("\r\n")) {
+            if (line.regionMatches(true, 0, name + ":", 0, name.length() + 1)) {
+                return " " + name + "=" + line.substring(name.length() + 1).trim();
+            }
+        }
+        return "";
     }
 
     private static String sign(String text) throws IOException {

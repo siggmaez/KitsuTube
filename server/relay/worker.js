@@ -41,11 +41,14 @@ export default {
     const pair = new WebSocketPair();
     const [client, ws] = Object.values(pair);
     ws.accept();
+    const colo = (req.cf && req.cf.colo) || '?';
     let sock;
     try {
       sock = connect({ hostname: host, port });
+      // answer only once the connection to Google is really open, so a failure is visible to the app
+      await Promise.race([sock.opened, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 6000))]);
     } catch (e) {
-      return new Response('unreachable', { status: 502 });
+      return new Response('unreachable', { status: 502, headers: { 'X-Colo': colo, 'X-Why': String(e && e.message || e).slice(0, 80) } });
     }
     const out = sock.writable.getWriter();
     const end = () => {
@@ -63,6 +66,6 @@ export default {
       close: end,
       abort: end,
     })).catch(end);
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { 'X-Colo': colo } });
   },
 };
