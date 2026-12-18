@@ -205,7 +205,7 @@ public final class Hello extends Plugin {
 python plugins/build.py plugins/hello
 ```
 
-Результат: `plugins/dist/<id>.kplugin`. Нужны те же JDK 17+ и Android SDK, что и для сборки мода.
+Результат: `plugins/dist/<id>.kplugin`. Нужны те же JDK 21+ и Android SDK, что и для сборки мода.
 Готовый пример с настройками: [`plugins/skip-intro`](plugins/skip-intro/SkipIntro.java).
 
 ### Что можно перехватить
@@ -292,7 +292,7 @@ python tooling/kpatch.py apply youtube-21.35.448.apk KitsuTube.kpatch KitsuTube.
 
 ## 🛠 Сборка
 
-Нужны Python 3 с `bsdiff4`, JDK 17+ и Android SDK (build-tools и platform). Остальное
+Нужны Python 3 с `bsdiff4`, JDK 21+ и Android SDK (build-tools и platform). Остальное
 `build.py` скачивает в `tools/` и проверяет по SHA-256.
 
 ```
