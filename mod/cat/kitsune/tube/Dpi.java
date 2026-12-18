@@ -53,6 +53,22 @@ final class Dpi {
     /** Only through the relay / the relay first, the ways of splitting when it does not answer. */
     static volatile boolean relayOnly, relayFallback;
     private static volatile long relayDown;
+    private static final java.util.ArrayDeque<String> events = new java.util.ArrayDeque<>();
+    private static final long STARTED = System.currentTimeMillis();
+
+    /** The last few things that happened, for the access report. */
+    static void log(String line) {
+        synchronized (events) {
+            events.addLast(String.format("%4d c  %s", (System.currentTimeMillis() - STARTED) / 1000, line));
+            while (events.size() > 40) events.removeFirst();
+        }
+    }
+
+    private static String events() {
+        synchronized (events) {
+            return events.isEmpty() ? "  пока ничего" : "  " + String.join("\n  ", events);
+        }
+    }
     /** When no way of splitting got through to a site, by site. */
     private static final Map<String, Long> blocked = new ConcurrentHashMap<>();
     private static ServerSocket server;
@@ -266,6 +282,7 @@ final class Dpi {
             }
         }
         blocked.put(site, System.currentTimeMillis());
+        log("ни один способ не прошёл к " + host + ": " + last);
         throw last;
     }
 
@@ -285,6 +302,7 @@ final class Dpi {
         } catch (IOException no) {
             report.append("  не отвечает: ").append(no.getMessage()).append('\n');
         }
+        report.append(throughRelay()).append('\n');
         for (int i = 0; i < hosts.length; i++) {
             try {
                 report.append(parts.get(i).get(45, java.util.concurrent.TimeUnit.SECONDS));
@@ -293,7 +311,31 @@ final class Dpi {
             }
         }
         run.shutdownNow();
-        return report.toString().trim();
+        return report.append("\nПоследние события\n").append(events()).toString().trim();
+    }
+
+    /** Downloads a file of about a megabyte through the relay and says how far it got. */
+    private static String throughRelay() {
+        StringBuilder r = new StringBuilder("Скачивание через сервер KitsuTube\n");
+        long t = System.currentTimeMillis();
+        long got = 0;
+        try {
+            int port = listenRelay();
+            HttpURLConnection link = (HttpURLConnection) new URL("https://redirector.googlevideo.com/report_mapping")
+                    .openConnection(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", port)));
+            link.setConnectTimeout(15000);
+            link.setReadTimeout(10000);
+            try (InputStream in = link.getInputStream()) {
+                byte[] buffer = new byte[16384];
+                for (int n; (n = in.read(buffer)) > 0; ) got += n;
+            }
+            r.append("  получено ").append(got / 1024).append(" КБ за ")
+                    .append((System.currentTimeMillis() - t) / 1000.0).append(" с\n");
+        } catch (IOException broken) {
+            r.append("  оборвалось на ").append(got / 1024).append(" КБ через ")
+                    .append((System.currentTimeMillis() - t) / 1000.0).append(" с: ").append(broken).append('\n');
+        }
+        return r.toString();
     }
 
     private static String checkHost(String host) {
@@ -366,6 +408,28 @@ final class Dpi {
 
     // --------------------------------------------------------------- the proxy
 
+    private static ServerSocket forced;
+
+    /** A second local door that always goes through the relay, for the check. */
+    private static synchronized int listenRelay() throws IOException {
+        if (forced == null) {
+            ServerSocket opened = new ServerSocket(0, 16, InetAddress.getByAddress(new byte[]{127, 0, 0, 1}));
+            forced = opened;
+            listen(0);
+            pool.execute(() -> {
+                while (!opened.isClosed()) {
+                    try {
+                        Socket client = opened.accept();
+                        pool.execute(() -> serve(client, true));
+                    } catch (IOException closed) {
+                        return;
+                    }
+                }
+            });
+        }
+        return forced.getLocalPort();
+    }
+
     static synchronized int listen(int port) throws IOException {
         if (server == null) {
             ServerSocket opened = new ServerSocket(port, 64, InetAddress.getByAddress(new byte[]{127, 0, 0, 1}));
@@ -379,7 +443,7 @@ final class Dpi {
                 while (!opened.isClosed()) {
                     try {
                         Socket client = opened.accept();
-                        pool.execute(() -> serve(client));
+                        pool.execute(() -> serve(client, false));
                     } catch (IOException closed) {
                         return;
                     }
@@ -389,7 +453,7 @@ final class Dpi {
         return server.getLocalPort();
     }
 
-    private static void serve(Socket client) {
+    private static void serve(Socket client, boolean viaRelay) {
         Socket far = null;
         try (Socket near = client) {
             near.setTcpNoDelay(true);
@@ -406,8 +470,9 @@ final class Dpi {
                 long now = System.currentTimeMillis();
                 boolean splitFailed = now - blocked.getOrDefault(site(host), 0L) < 120_000;
                 boolean relayLive = now - relayDown > 60_000;
-                if (relayOnly || relayFallback && splitFailed && relayLive) {
-                    Relay relay = openRelay(host, port, relayOnly);
+                boolean google = Relay.allowed(host.toLowerCase());
+                if (google && (viaRelay || relayOnly || relayFallback && splitFailed && relayLive)) {
+                    Relay relay = openRelay(host, port, viaRelay || relayOnly);
                     if (relay != null) {
                         tunnel(near, from, relay, null);
                         return;
@@ -419,7 +484,7 @@ final class Dpi {
                     try {
                         answered = dial(host, port, hello);
                     } catch (IOException none) {
-                        Relay relay = relayFallback && relayLive ? openRelay(host, port, false) : null;
+                        Relay relay = relayFallback && relayLive && google ? openRelay(host, port, false) : null;
                         if (relay == null) throw none;
                         tunnel(near, from, relay, hello);
                         return;
@@ -460,12 +525,16 @@ final class Dpi {
             return Relay.open(host, port);
         } catch (IOException none) {
             relayDown = System.currentTimeMillis();
+            log("сервер KitsuTube для " + host + ": " + none);
             if (must) throw none;
             return null;
         }
     }
 
     private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first) throws IOException {
+        final long began = System.currentTimeMillis();
+        final java.util.concurrent.atomic.AtomicLong down = new java.util.concurrent.atomic.AtomicLong();
+        final java.util.concurrent.atomic.AtomicLong up = new java.util.concurrent.atomic.AtomicLong();
         try {
             if (first != null) relay.send(first, 0, first.length);
             served.incrementAndGet();
@@ -473,7 +542,10 @@ final class Dpi {
                 try {
                     byte[] buffer = new byte[16384];
                     OutputStream to = near.getOutputStream();
-                    for (int n; (n = relay.read(buffer)) > 0; ) to.write(buffer, 0, n);
+                    for (int n; (n = relay.read(buffer)) > 0; ) {
+                        to.write(buffer, 0, n);
+                        down.addAndGet(n);
+                    }
                     near.shutdownOutput();
                 } catch (IOException closed) {
                     try {
@@ -484,9 +556,14 @@ final class Dpi {
                 }
             });
             byte[] buffer = new byte[16384];
-            for (int n; (n = from.read(buffer)) > 0; ) relay.send(buffer, 0, n);
+            for (int n; (n = from.read(buffer)) > 0; ) {
+                relay.send(buffer, 0, n);
+                up.addAndGet(n);
+            }
         } finally {
             relay.close();
+            log("через сервер: ушло " + up + " Б, пришло " + down + " Б за "
+                    + (System.currentTimeMillis() - began) / 1000.0 + " с");
         }
     }
 

@@ -22,6 +22,18 @@ final class Relay {
 
     static final String HOST = "kitsutube-relay.sonic-nurali.workers.dev";
     private static final String KEY = "17749bff048cf6167af2b7d7d5dd1c27146b11343fa299bf";
+    /** The names the relay will connect to (the same list as in server/relay/worker.js). */
+    private static final String[] ALLOWED = {"youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com",
+            "googleapis.com", "gstatic.com", "google.com", "googleusercontent.com", "youtube-nocookie.com",
+            "withyoutube.com"};
+
+    static boolean allowed(String host) {
+        for (String d : ALLOWED) {
+            if (host.equals(d) || host.endsWith("." + d)) return true;
+        }
+        return false;
+    }
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Tls tls;
