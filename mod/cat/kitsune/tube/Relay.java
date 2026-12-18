@@ -17,8 +17,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
 
 final class Relay {
 
@@ -26,30 +24,35 @@ final class Relay {
     private static final String KEY = "17749bff048cf6167af2b7d7d5dd1c27146b11343fa299bf";
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final Socket socket;
+    private final Tls tls;
     private final DataInputStream in;
     private final OutputStream out;
     private byte[] left = new byte[0];
     private int leftAt;
     private boolean ended;
 
-    private Relay(Socket socket) throws IOException {
-        this.socket = socket;
-        in = new DataInputStream(socket.getInputStream());
-        out = socket.getOutputStream();
+    private Relay(Tls tls) {
+        this.tls = tls;
+        in = new DataInputStream(tls.input());
+        out = tls.output();
     }
+
+    /** The way the first TLS flight to the relay went out last time (see Dpi.pieces). */
+    private static volatile int way = 1;
 
     static Relay open(String host, int port) throws IOException {
         IOException last = new IOException("relay: no address");
-        for (InetAddress address : Dpi.resolve(HOST)) {
+        InetAddress[] addresses = Dpi.resolve(HOST);
+        for (int i = 0; i < 3; i++) {
+            // the way that worked first, then another, then none at all
+            int now = i == 0 ? way : i == 1 ? (way == 1 ? 0 : 1) : -1;
+            InetAddress address = addresses[i % addresses.length];
             Socket plain = new Socket(Proxy.NO_PROXY);
             try {
-                plain.connect(new InetSocketAddress(address, 443), 5000);
+                plain.connect(new InetSocketAddress(address, 443), 4000);
                 plain.setTcpNoDelay(true);
-                SSLSocket tls = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
-                        .createSocket(plain, HOST, 443, true);
-                tls.setSoTimeout(10000);
-                tls.startHandshake();
+                plain.setSoTimeout(4000);
+                Tls tls = Tls.open(plain, HOST, now);
                 byte[] key = new byte[16];
                 RANDOM.nextBytes(key);
                 String t = String.valueOf(System.currentTimeMillis() / 1000);
@@ -57,11 +60,12 @@ final class Relay {
                         + " HTTP/1.1\r\nHost: " + HOST
                         + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
                         + Base64.getEncoder().encodeToString(key) + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
-                tls.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
-                tls.getOutputStream().flush();
-                String head = head(tls.getInputStream());
+                byte[] bytes = request.getBytes(StandardCharsets.US_ASCII);
+                tls.write(bytes, 0, bytes.length);
+                String head = head(tls.input());
                 if (!head.startsWith("HTTP/1.1 101")) throw new IOException("relay: " + head.split("\r\n")[0]);
-                tls.setSoTimeout(0);
+                plain.setSoTimeout(0);
+                if (now >= 0) way = now;
                 return new Relay(tls);
             } catch (IOException no) {
                 plain.close();
@@ -156,10 +160,6 @@ final class Relay {
     }
 
     void close() {
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-            // going away anyway
-        }
+        tls.close();
     }
 }

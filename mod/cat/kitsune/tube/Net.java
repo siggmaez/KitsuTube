@@ -80,7 +80,7 @@ final class Net {
         region(c, region(c));
         int route = route(c);
         if (route == AUTO) route = inRussia(c) ? BYPASS : DIRECT;
-        Dpi.relayFirst = route == BYPASS && Style.pick(c, "route", ROUTES, AUTO) == AUTO;
+        Dpi.relayFallback = route == BYPASS && Style.pick(c, "route", ROUTES, AUTO) == AUTO;
         Dpi.relayOnly = route == RELAY;
         if (route == RELAY) route = BYPASS;
         try {

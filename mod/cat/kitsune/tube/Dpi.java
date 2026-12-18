@@ -51,8 +51,10 @@ final class Dpi {
     private static final Map<String, Integer> worked = new ConcurrentHashMap<>();
     private static volatile int resolver;
     /** Only through the relay / the relay first, the ways of splitting when it does not answer. */
-    static volatile boolean relayOnly, relayFirst;
+    static volatile boolean relayOnly, relayFallback;
     private static volatile long relayDown;
+    /** When no way of splitting got through to a site, by site. */
+    private static final Map<String, Long> blocked = new ConcurrentHashMap<>();
     private static ServerSocket server;
     private static ExecutorService pool;
 
@@ -184,8 +186,15 @@ final class Dpi {
     }
 
     private static Socket open(String host, int port) throws IOException {
+        return open(host, port, 0);
+    }
+
+    /** From the {@code offset}th address on, so that a retry does not hit the same one. */
+    private static Socket open(String host, int port, int offset) throws IOException {
         IOException last = new IOException("no address for " + host);
-        for (InetAddress address : resolve(host)) {
+        InetAddress[] all = resolve(host);
+        for (int k = 0; k < all.length; k++) {
+            InetAddress address = all[(k + offset) % all.length];
             Socket socket = new Socket(Proxy.NO_PROXY);
             try {
                 socket.connect(new InetSocketAddress(address, port), 4000);
@@ -200,8 +209,9 @@ final class Dpi {
     }
 
     /** Send the hello one way and wait for the server's handshake. */
-    private static Answered attempt(String host, int port, byte[] hello, int way, int wait) throws IOException {
-        Socket socket = open(host, port);
+    private static Answered attempt(String host, int port, byte[] hello, int way, int wait, int offset)
+            throws IOException {
+        Socket socket = open(host, port, offset);
         try {
             OutputStream out = socket.getOutputStream();
             for (byte[] piece : pieces(hello, way)) {
@@ -225,7 +235,7 @@ final class Dpi {
         }
     }
 
-    private static void pause(int ms) {
+    static void pause(int ms) {
         try {
             Thread.sleep(ms);
         } catch (InterruptedException stop) {
@@ -241,12 +251,12 @@ final class Dpi {
     /** Try the way that worked last, then the others. */
     private static Answered dial(String host, int port, byte[] hello) throws IOException {
         String site = site(host);
-        int start = worked.getOrDefault(site, 0);
+        int start = worked.getOrDefault(site, 1);
         IOException last = null;
         for (int i = 0; i < WAYS.length; i++) {
             int way = (start + i) % WAYS.length;
             try {
-                Answered answered = attempt(host, port, hello, way, 6000);
+                Answered answered = attempt(host, port, hello, way, 3500, i);
                 worked.put(site, way);
                 return answered;
             } catch (IOException failed) {
@@ -255,6 +265,7 @@ final class Dpi {
                 names.remove(host);
             }
         }
+        blocked.put(site, System.currentTimeMillis());
         throw last;
     }
 
@@ -392,14 +403,11 @@ final class Dpi {
                 int port = Integer.parseInt(first[1].substring(colon + 1));
                 near.getOutputStream().write("HTTP/1.1 200 Connection established\r\n\r\n"
                         .getBytes(StandardCharsets.US_ASCII));
-                if (relayOnly || relayFirst && System.currentTimeMillis() - relayDown > 60_000) {
-                    Relay relay = null;
-                    try {
-                        relay = Relay.open(host, port);
-                    } catch (IOException none) {
-                        relayDown = System.currentTimeMillis();
-                        if (relayOnly) throw none;
-                    }
+                long now = System.currentTimeMillis();
+                boolean splitFailed = now - blocked.getOrDefault(site(host), 0L) < 120_000;
+                boolean relayLive = now - relayDown > 60_000;
+                if (relayOnly || relayFallback && splitFailed && relayLive) {
+                    Relay relay = openRelay(host, port, relayOnly);
                     if (relay != null) {
                         tunnel(near, from, relay, null);
                         return;
@@ -407,7 +415,15 @@ final class Dpi {
                 }
                 byte[] hello = port == 443 ? record(from) : null;
                 if (hello != null && hello.length > 5 && hello[0] == 0x16) {
-                    Answered answered = dial(host, port, hello);
+                    Answered answered;
+                    try {
+                        answered = dial(host, port, hello);
+                    } catch (IOException none) {
+                        Relay relay = relayFallback && relayLive ? openRelay(host, port, false) : null;
+                        if (relay == null) throw none;
+                        tunnel(near, from, relay, hello);
+                        return;
+                    }
                     far = answered.socket;
                     near.getOutputStream().write(answered.said);
                 } else {
@@ -436,6 +452,16 @@ final class Dpi {
                     // going away anyway
                 }
             }
+        }
+    }
+
+    private static Relay openRelay(String host, int port, boolean must) throws IOException {
+        try {
+            return Relay.open(host, port);
+        } catch (IOException none) {
+            relayDown = System.currentTimeMillis();
+            if (must) throw none;
+            return null;
         }
     }
 
