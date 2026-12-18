@@ -302,6 +302,10 @@ python build.py путь/к/youtube-21.35.448.apk
 В `dist/` появятся `.apk`, `.kpatch` и `KitsuTube.json`. Подпись ключом из `--keystore`
 (по умолчанию отладочный ключ Android).
 
+Сборка на GitHub: [`.github/workflows/build.yml`](.github/workflows/build.yml) (вкладка Actions, «Run workflow»,
+или тег `v*`). Оригинальный YouTube лежит не в репозитории, а в закрытом черновике релиза `base-apk`, ключ подписи
+в секрете `KEYSTORE_B64`. Готовые файлы появляются в артефактах запуска; с тегом или галочкой «publish» создаётся релиз.
+
 <details>
 <summary><b>Как это устроено</b></summary>
 
