@@ -185,7 +185,7 @@ final class Dpi {
         for (InetAddress address : resolve(host)) {
             Socket socket = new Socket(Proxy.NO_PROXY);
             try {
-                socket.connect(new InetSocketAddress(address, port), 7000);
+                socket.connect(new InetSocketAddress(address, port), 4000);
                 socket.setTcpNoDelay(true);
                 return socket;
             } catch (IOException no) {
@@ -257,30 +257,74 @@ final class Dpi {
 
     // ------------------------------------------------------------- the check
 
-    /** For each of YouTube's servers, which ways get an answer. Takes a while; not on a main thread. */
+    /** What happens on the way to each of YouTube's servers, stage by stage. Takes up to about 40 s. */
     static String check() {
+        String[] hosts = {"www.youtube.com", "youtubei.googleapis.com", "redirector.googlevideo.com", "i.ytimg.com"};
+        ExecutorService run = Executors.newFixedThreadPool(hosts.length);
+        List<java.util.concurrent.Future<String>> parts = new ArrayList<>();
+        for (String host : hosts) parts.add(run.submit(() -> checkHost(host)));
         StringBuilder report = new StringBuilder();
-        for (String host : new String[]{"www.youtube.com", "youtubei.googleapis.com", "redirector.googlevideo.com",
-                "i.ytimg.com"}) {
-            report.append(host).append('\n');
+        for (int i = 0; i < hosts.length; i++) {
             try {
-                byte[] hello = helloFor(host);
-                InetAddress[] found = overHttps(host);
-                report.append("  DNS по HTTPS: ").append(found == null ? "не отвечает" : "отвечает").append('\n');
-                for (int way = DIRECT; way < WAYS.length; way++) {
-                    String name = way == DIRECT ? "без обхода" : WAYS[way];
-                    try {
-                        attempt(host, 443, hello, way, 5000).socket.close();
-                        report.append("  ").append(name).append(": проходит\n");
-                    } catch (IOException no) {
-                        report.append("  ").append(name).append(": нет\n");
-                    }
-                }
-            } catch (IOException broken) {
-                report.append("  ").append(broken.getMessage()).append('\n');
+                report.append(parts.get(i).get(45, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (Exception late) {
+                report.append(hosts[i]).append("\n  нет ответа за 45 с\n");
             }
         }
+        run.shutdownNow();
         return report.toString().trim();
+    }
+
+    private static String checkHost(String host) {
+        StringBuilder r = new StringBuilder(host).append('\n');
+        InetAddress[] system = null;
+        long t = System.currentTimeMillis();
+        try {
+            system = InetAddress.getAllByName(host);
+            r.append("  DNS телефона: ").append(system[0].getHostAddress());
+        } catch (IOException no) {
+            r.append("  DNS телефона: нет ответа");
+        }
+        r.append(" (").append(System.currentTimeMillis() - t).append(" мс)\n");
+        t = System.currentTimeMillis();
+        InetAddress[] doh = overHttps(host);
+        r.append("  DNS по HTTPS: ").append(doh == null ? "нет ответа" : doh[0].getHostAddress())
+                .append(" (").append(System.currentTimeMillis() - t).append(" мс)\n");
+        InetAddress at = doh != null ? doh[0] : system != null ? system[0] : null;
+        if (at == null) return r.append("  адреса нет, дальше проверять нечем\n").toString();
+        t = System.currentTimeMillis();
+        try (Socket plain = new Socket(Proxy.NO_PROXY)) {
+            plain.connect(new InetSocketAddress(at, 443), 4000);
+            r.append("  соединение с ").append(at.getHostAddress()).append(": есть (")
+                    .append(System.currentTimeMillis() - t).append(" мс)\n");
+        } catch (IOException no) {
+            return r.append("  соединение с ").append(at.getHostAddress()).append(": нет, адрес закрыт\n").toString();
+        }
+        try {
+            byte[] hello = helloFor(host);
+            for (int way = DIRECT; way < WAYS.length; way++) {
+                String name = way == DIRECT ? "без обхода" : WAYS[way];
+                try (Socket sock = new Socket(Proxy.NO_PROXY)) {
+                    sock.connect(new InetSocketAddress(at, 443), 4000);
+                    OutputStream out = sock.getOutputStream();
+                    for (byte[] piece : pieces(hello, way)) {
+                        out.write(piece);
+                        out.flush();
+                        pause(12);
+                    }
+                    sock.setSoTimeout(4000);
+                    int first = sock.getInputStream().read();
+                    r.append("  ").append(name).append(first == 0x16 ? ": проходит\n" : ": сброс\n");
+                } catch (java.net.SocketTimeoutException silent) {
+                    r.append("  ").append(name).append(": тишина\n");
+                } catch (IOException no) {
+                    r.append("  ").append(name).append(": обрыв\n");
+                }
+            }
+        } catch (IOException broken) {
+            r.append("  ").append(broken.getMessage()).append('\n');
+        }
+        return r.toString();
     }
 
     /** A real ClientHello for a name, as the platform would send it. */
