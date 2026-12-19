@@ -293,7 +293,12 @@ final class Dpi {
         String[] hosts = {"www.youtube.com", "youtubei.googleapis.com", "redirector.googlevideo.com", "i.ytimg.com"};
         ExecutorService run = Executors.newFixedThreadPool(hosts.length);
         List<java.util.concurrent.Future<String>> parts = new ArrayList<>();
-        for (String host : hosts) parts.add(run.submit(() -> checkHost(host)));
+        final StringBuffer[] seen = new StringBuffer[hosts.length];
+        for (int i = 0; i < hosts.length; i++) {
+            final String host = hosts[i];
+            final StringBuffer sb = seen[i] = new StringBuffer(host).append('\n');
+            parts.add(run.submit(() -> checkHost(host, sb)));
+        }
         StringBuilder report = new StringBuilder("Состояние: только через сервер=" + relayOnly + ", сервер как запасной="
                 + relayFallback + ", сервер недоступен " + (relayDown == 0 ? "не было" : (System.currentTimeMillis() - relayDown) / 1000 + " с назад")
                 + ", соединений через обход " + served.get() + "\n\nСервер KitsuTube\n");
@@ -318,8 +323,10 @@ final class Dpi {
         for (int i = 0; i < hosts.length; i++) {
             try {
                 report.append(parts.get(i).get(110, java.util.concurrent.TimeUnit.SECONDS));
-            } catch (Exception late) {
-                report.append(hosts[i]).append("\n  нет ответа за 110 с\n");
+            } catch (java.util.concurrent.TimeoutException late) {
+                report.append(seen[i]).append("  … не закончилось за 110 с, дальше нет сведений\n");
+            } catch (Exception broken) {
+                report.append(seen[i]).append("  … сбой проверки: ").append(broken).append('\n');
             }
         }
         run.shutdownNow();
@@ -369,8 +376,7 @@ final class Dpi {
         return r.toString();
     }
 
-    private static String checkHost(String host) {
-        StringBuilder r = new StringBuilder(host).append('\n');
+    private static String checkHost(String host, StringBuffer r) {
         InetAddress[] system = null;
         long t = System.currentTimeMillis();
         try {
@@ -418,18 +424,20 @@ final class Dpi {
         } catch (IOException broken) {
             r.append("  ").append(broken.getMessage()).append('\n');
         }
-        return r.append(requests(host)).toString();
+        requests(host, r);
+        return r.toString();
     }
 
     /** Whole HTTPS requests, as the app makes them, by every route, three times each. */
-    private static String requests(String host) {
-        StringBuilder r = new StringBuilder("  запросы https://").append(host).append("/generate_204 (код любой, главное что ответ пришёл):\n");
+    private static void requests(String host, StringBuffer r) {
+        r.append("  запросы https://").append(host).append("/generate_204 (код любой, главное что ответ пришёл):\n");
         int relayPort, appPort;
         try {
             relayPort = listenRelay();
             appPort = listen(0);
         } catch (IOException no) {
-            return r.append("    локальный вход не запустился: ").append(no).append('\n').toString();
+            r.append("    локальный вход не запустился: ").append(no).append('\n');
+            return;
         }
         String[] names = {"через сервер KitsuTube", "как сейчас в приложении", "напрямую"};
         int[] ports = {relayPort, appPort, -1};
@@ -438,10 +446,22 @@ final class Dpi {
             for (int i = 0; i < 3; i++) r.append(i == 0 ? " " : "; ").append(request(host, ports[k]));
             r.append('\n');
         }
-        return r.toString();
     }
 
     private static String request(String host, int port) {
+        long t = System.currentTimeMillis();
+        java.util.concurrent.Future<String> one = pool.submit(() -> requestNow(host, port));
+        try {
+            return one.get(12, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException stuck) {
+            one.cancel(true);
+            return "завис больше 12 с";
+        } catch (Exception broken) {
+            return "сбой " + broken + " за " + (System.currentTimeMillis() - t) + " мс";
+        }
+    }
+
+    private static String requestNow(String host, int port) {
         long t = System.currentTimeMillis();
         try {
             HttpURLConnection link = (HttpURLConnection) new URL("https://" + host + "/generate_204").openConnection(
