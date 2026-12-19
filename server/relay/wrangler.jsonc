@@ -2,7 +2,8 @@
   "name": "kitsutube-relay",
   "main": "worker.js",
   "compatibility_date": "2025-01-01",
-  // Run in Europe, next to Google, not in the data centre nearest to the user: from some countries
+  // Run in the US, next to Google and outside the EU (an EU address makes YouTube show the cookie consent
+  // screen), not in the data centre nearest to the user: from some countries
   // the nearest one cannot reach Google's servers.
-  "placement": { "region": "gcp:europe-west3" }
+  "placement": { "region": "gcp:us-east4" }
 }
