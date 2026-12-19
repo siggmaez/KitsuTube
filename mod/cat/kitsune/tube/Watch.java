@@ -37,6 +37,12 @@ import java.util.Map;
  */
 public final class Watch {
 
+    /** Called from YouTube's code: the proxy Chromium's network stack reads. */
+    public static android.net.ProxyInfo proxy(android.net.ProxyInfo real) {
+        return Net.system(real);
+    }
+
+
     private static final String TAG = "KitsuTube";
     private static final Handler main = new Handler(Looper.getMainLooper());
 

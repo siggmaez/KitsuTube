@@ -2,6 +2,7 @@ import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.Opcodes;
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21s;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc;
@@ -66,7 +67,7 @@ public final class Hook {
     private static final String RESOLVER =
             "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
 
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound;
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -82,13 +83,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4) {
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1) {
             throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
                     + ", resolver " + resolvers + ", bound " + bound);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -195,6 +196,31 @@ public final class Hook {
                 method.getHiddenApiRestrictions(), changed);
     }
 
+    /** Chromium's reading of the system proxy: bvdg.a(ProxyInfo). */
+    private static boolean isSystemProxy(Method method) {
+        List<? extends CharSequence> takes = method.getParameterTypes();
+        return method.getDefiningClass().equals("Lbvdg;") && method.getName().equals("a")
+                && takes.size() == 1 && takes.get(0).toString().equals("Landroid/net/ProxyInfo;")
+                && method.getImplementation() != null;
+    }
+
+    /** The proxy it is given is first passed through KitsuTube. */
+    private static Method systemProxy(Method method) {
+        MethodImplementation body = method.getImplementation();
+        int register = body.getRegisterCount() - 1;
+        ImmutableMethodReference to = new ImmutableMethodReference(WATCH, "proxy",
+                Arrays.asList("Landroid/net/ProxyInfo;"), "Landroid/net/ProxyInfo;");
+        MutableMethodImplementation changed = new MutableMethodImplementation(body);
+        changed.addInstruction(0, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register));
+        changed.addInstruction(0, register < 16
+                ? new BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, register, 0, 0, 0, 0, to)
+                : new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, register, 1, to));
+        systems++;
+        return new ImmutableMethod(method.getDefiningClass(), method.getName(), method.getParameters(),
+                method.getReturnType(), method.getAccessFlags(), method.getAnnotations(),
+                method.getHiddenApiRestrictions(), changed);
+    }
+
     /** The last parameter, the flag, is true whatever was passed. */
     private static Method forceProxy(Method method) {
         MethodImplementation body = method.getImplementation();
@@ -212,7 +238,7 @@ public final class Hook {
     private static boolean touches(DexBackedDexFile dex) {
         for (ClassDef type : dex.getClasses()) {
             for (Method method : type.getMethods()) {
-                if (isModel(method) || isResolver(method) || isBinding(method)) return true;
+                if (isModel(method) || isResolver(method) || isBinding(method) || isSystemProxy(method)) return true;
                 if (method.getImplementation() == null) continue;
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
@@ -341,7 +367,8 @@ public final class Hook {
                 Rewriter<Method> usual = super.getMethodRewriter(rewriters);
                 return method -> isModel(method) ? announce(usual.rewrite(method))
                         : isResolver(method) ? forceProxy(usual.rewrite(method))
-                        : isBinding(method) ? unbind(usual.rewrite(method)) : usual.rewrite(method);
+                        : isBinding(method) ? unbind(usual.rewrite(method))
+                        : isSystemProxy(method) ? systemProxy(usual.rewrite(method)) : usual.rewrite(method);
             }
         });
     }

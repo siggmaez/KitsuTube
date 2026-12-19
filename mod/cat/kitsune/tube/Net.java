@@ -116,7 +116,16 @@ final class Net {
         }
     }
 
+    /** The port of the local proxy, 0 while there is none. */
+    static volatile int local;
+
+    /** What Chromium's network stack (Cronet) is told the system proxy is. */
+    static android.net.ProxyInfo system(android.net.ProxyInfo real) {
+        return local == 0 ? real : android.net.ProxyInfo.buildDirectProxy("127.0.0.1", local);
+    }
+
     private static void use(String host, String port) {
+        if (host.equals("127.0.0.1")) local = Integer.parseInt(port);
         for (String kind : new String[]{"http", "https"}) {
             System.setProperty(kind + ".proxyHost", host);
             System.setProperty(kind + ".proxyPort", port);
