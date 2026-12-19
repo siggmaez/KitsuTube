@@ -60,7 +60,7 @@ final class Dpi {
     static void log(String line) {
         synchronized (events) {
             events.addLast(String.format("%4d c  %s", (System.currentTimeMillis() - STARTED) / 1000, line));
-            while (events.size() > 40) events.removeFirst();
+            while (events.size() > 80) events.removeFirst();
         }
     }
 
@@ -478,6 +478,7 @@ final class Dpi {
 
     private static void serve(Socket client, boolean viaRelay) {
         Socket far = null;
+        long opened = 0;
         try (Socket near = client) {
             near.setTcpNoDelay(true);
             InputStream from = near.getInputStream();
@@ -495,14 +496,16 @@ final class Dpi {
                 boolean relayLive = now - relayDown > 60_000;
                 boolean google = Relay.allowed(host.toLowerCase());
                 if (google && (viaRelay || relayOnly || relayFallback && splitFailed && relayLive)) {
+                    long opening0 = System.currentTimeMillis();
                     Relay relay = openRelay(host, port, viaRelay || relayOnly);
                     if (relay != null) {
+                        opened = System.currentTimeMillis() - opening0;
                         // the app speaks first: keep its first message, so a relay that stays silent can be redone
                         byte[] opening = port == 443 ? record(from) : null;
                         if (opening != null && opening.length > 5 && opening[0] == 0x16) {
-                            tunnel(near, from, relay, opening, host, port);
+                            tunnel(near, from, relay, opening, host, true, port, opened);
                         } else {
-                            tunnel(near, from, relay, opening, null, port);
+                            tunnel(near, from, relay, opening, host, false, port, opened);
                         }
                         return;
                     }
@@ -515,7 +518,7 @@ final class Dpi {
                     } catch (IOException none) {
                         Relay relay = relayFallback && relayLive && google ? openRelay(host, port, false) : null;
                         if (relay == null) throw none;
-                        tunnel(near, from, relay, hello, null, port);
+                        tunnel(near, from, relay, hello, host, false, port, 0);
                         return;
                     }
                     far = answered.socket;
@@ -591,20 +594,22 @@ final class Dpi {
         }
     }
 
-    private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first, String redo, int port)
-            throws IOException {
+    private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first, String host, boolean redo,
+                               int port, long opened) throws IOException {
         final long began = System.currentTimeMillis();
         final java.util.concurrent.atomic.AtomicLong down = new java.util.concurrent.atomic.AtomicLong();
         final java.util.concurrent.atomic.AtomicLong up = new java.util.concurrent.atomic.AtomicLong();
+        final java.util.concurrent.atomic.AtomicLong firstAnswer = new java.util.concurrent.atomic.AtomicLong(-1);
         try {
             byte[][] got = {null};
-            if (first != null && redo != null) {
-                relay = answered(relay, first, redo, port, got);
+            if (first != null && redo) {
+                relay = answered(relay, first, host, port, got);
             } else if (first != null) {
                 relay.send(first, 0, first.length);
             }
             final Relay live = relay;
             final byte[] already = got[0];
+            if (already != null && already.length > 0) firstAnswer.set(System.currentTimeMillis() - began);
             served.incrementAndGet();
             pool.execute(() -> {
                 try {
@@ -615,6 +620,7 @@ final class Dpi {
                         down.addAndGet(already.length);
                     }
                     for (int n; (n = live.read(buffer)) > 0; ) {
+                        firstAnswer.compareAndSet(-1, System.currentTimeMillis() - began);
                         to.write(buffer, 0, n);
                         down.addAndGet(n);
                     }
@@ -634,7 +640,8 @@ final class Dpi {
             }
         } finally {
             relay.close();
-            log("через сервер: ушло " + up + " Б, пришло " + down + " Б за "
+            log("через сервер " + host + ": открыто за " + opened + " мс, первый ответ через " + firstAnswer.get()
+                    + " мс, ушло " + up + " Б, пришло " + down + " Б за "
                     + (System.currentTimeMillis() - began) / 1000.0 + " с");
         }
     }
