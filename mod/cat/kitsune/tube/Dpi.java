@@ -294,14 +294,22 @@ final class Dpi {
         ExecutorService run = Executors.newFixedThreadPool(hosts.length);
         List<java.util.concurrent.Future<String>> parts = new ArrayList<>();
         for (String host : hosts) parts.add(run.submit(() -> checkHost(host)));
-        StringBuilder report = new StringBuilder("Сервер KitsuTube\n");
+        StringBuilder report = new StringBuilder("Состояние: только через сервер=" + relayOnly + ", сервер как запасной="
+                + relayFallback + ", сервер недоступен " + (relayDown == 0 ? "не было" : (System.currentTimeMillis() - relayDown) / 1000 + " с назад")
+                + ", соединений через обход " + served.get() + "\n\nСервер KitsuTube\n");
         long t = System.currentTimeMillis();
-        try {
-            Relay.open("www.youtube.com", 443).close();
-            report.append("  отвечает (").append(System.currentTimeMillis() - t).append(" мс)").append(Relay.info).append('\n');
-        } catch (IOException no) {
-            report.append("  не отвечает: ").append(no.getMessage()).append('\n');
+        report.append("  пять соединений подряд:");
+        for (int i = 0; i < 5; i++) {
+            t = System.currentTimeMillis();
+            try {
+                Relay.open("www.youtube.com", 443).close();
+                report.append(' ').append(System.currentTimeMillis() - t).append(" мс");
+            } catch (IOException no) {
+                report.append(" ошибка(").append(no.getMessage()).append(", ").append(System.currentTimeMillis() - t).append(" мс)");
+            }
         }
+        report.append('\n');
+        if (!Relay.info.isEmpty()) report.append(" ").append(Relay.info).append('\n');
         report.append(throughRelay()).append('\n');
         report.append(download("Cloudflare, имя speed.cloudflare.com",
                 "https://speed.cloudflare.com/__down?bytes=300000")).append('\n');
@@ -309,9 +317,9 @@ final class Dpi {
                 "https://" + Relay.HOST + "/blob?n=300000")).append('\n');
         for (int i = 0; i < hosts.length; i++) {
             try {
-                report.append(parts.get(i).get(45, java.util.concurrent.TimeUnit.SECONDS));
+                report.append(parts.get(i).get(110, java.util.concurrent.TimeUnit.SECONDS));
             } catch (Exception late) {
-                report.append(hosts[i]).append("\n  нет ответа за 45 с\n");
+                report.append(hosts[i]).append("\n  нет ответа за 110 с\n");
             }
         }
         run.shutdownNow();
@@ -410,7 +418,48 @@ final class Dpi {
         } catch (IOException broken) {
             r.append("  ").append(broken.getMessage()).append('\n');
         }
+        return r.append(requests(host)).toString();
+    }
+
+    /** Whole HTTPS requests, as the app makes them, by every route, three times each. */
+    private static String requests(String host) {
+        StringBuilder r = new StringBuilder("  запросы https://").append(host).append("/generate_204 (код любой, главное что ответ пришёл):\n");
+        int relayPort, appPort;
+        try {
+            relayPort = listenRelay();
+            appPort = listen(0);
+        } catch (IOException no) {
+            return r.append("    локальный вход не запустился: ").append(no).append('\n').toString();
+        }
+        String[] names = {"через сервер KitsuTube", "как сейчас в приложении", "напрямую"};
+        int[] ports = {relayPort, appPort, -1};
+        for (int k = 0; k < names.length; k++) {
+            r.append("    ").append(names[k]).append(':');
+            for (int i = 0; i < 3; i++) r.append(i == 0 ? " " : "; ").append(request(host, ports[k]));
+            r.append('\n');
+        }
         return r.toString();
+    }
+
+    private static String request(String host, int port) {
+        long t = System.currentTimeMillis();
+        try {
+            HttpURLConnection link = (HttpURLConnection) new URL("https://" + host + "/generate_204").openConnection(
+                    port < 0 ? Proxy.NO_PROXY : new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", port)));
+            link.setInstanceFollowRedirects(false);
+            link.setConnectTimeout(8000);
+            link.setReadTimeout(8000);
+            link.setRequestProperty("Connection", "close");
+            int code = link.getResponseCode();
+            try (InputStream in = code >= 400 ? link.getErrorStream() : link.getInputStream()) {
+                if (in != null) all(in);
+            } catch (IOException ignored) {
+                // the code is what counts
+            }
+            return code + " за " + (System.currentTimeMillis() - t) + " мс";
+        } catch (IOException broken) {
+            return "ошибка " + broken.getClass().getSimpleName() + " за " + (System.currentTimeMillis() - t) + " мс";
+        }
     }
 
     /** A real ClientHello for a name, as the platform would send it. */

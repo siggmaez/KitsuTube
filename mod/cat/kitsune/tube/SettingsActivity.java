@@ -663,10 +663,40 @@ public final class SettingsActivity extends Activity {
                 this::checkAccess));
     }
 
+    /** What the report needs to know about the phone and the network, nothing personal. */
+    private String environment() {
+        StringBuilder r = new StringBuilder("Телефон: Android ").append(android.os.Build.VERSION.RELEASE)
+                .append(", режим «").append(Net.ROUTES[Net.route(this)]).append("», пояс ")
+                .append(java.util.TimeZone.getDefault().getID()).append('\n');
+        try {
+            android.telephony.TelephonyManager phone = getSystemService(android.telephony.TelephonyManager.class);
+            r.append("SIM: ").append(phone.getSimCountryIso()).append(", сеть: ").append(phone.getNetworkCountryIso())
+                    .append(" ").append(phone.getNetworkOperatorName()).append('\n');
+        } catch (RuntimeException none) {
+            r.append("SIM: нет сведений\n");
+        }
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            r.append("Подключение:");
+            if (caps == null) r.append(" нет");
+            else {
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) r.append(" Wi-Fi");
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) r.append(" мобильная сеть");
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) r.append(" VPN включён");
+                else r.append(", VPN нет");
+            }
+            r.append('\n');
+        } catch (RuntimeException none) {
+            r.append("Подключение: нет сведений\n");
+        }
+        return r.toString();
+    }
+
     private void checkAccess() {
         Toast.makeText(this, "Проверяю, это может занять пару минут…", Toast.LENGTH_LONG).show();
         new Thread(() -> {
-            String report = "KitsuTube " + VERSION + "\n" + Dpi.check();
+            String report = "KitsuTube " + VERSION + "\n" + environment() + "\n" + Dpi.check();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 new android.app.AlertDialog.Builder(this).setTitle("Проверка доступа").setMessage(report)
