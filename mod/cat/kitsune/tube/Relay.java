@@ -31,6 +31,29 @@ final class Relay {
         for (String d : ALLOWED) {
             if (host.equals(d) || host.endsWith("." + d)) return true;
         }
+        return google(host);
+    }
+
+    /** Google's own address ranges: the app sometimes asks for a server by number, not by name. */
+    private static final String[] RANGES = {"64.233.160.0/19", "66.102.0.0/20", "66.249.64.0/19", "72.14.192.0/18",
+            "74.125.0.0/16", "108.177.0.0/17", "142.250.0.0/15", "172.217.0.0/16", "173.194.0.0/16",
+            "209.85.128.0/17", "216.58.192.0/19", "216.239.32.0/19", "192.178.0.0/15"};
+
+    static boolean google(String host) {
+        if (!host.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
+        long ip = 0;
+        for (String part : host.split("\\.")) {
+            int n = Integer.parseInt(part);
+            if (n > 255) return false;
+            ip = ip << 8 | n;
+        }
+        for (String range : RANGES) {
+            String[] r = range.split("/");
+            long base = 0;
+            for (String part : r[0].split("\\.")) base = base << 8 | Integer.parseInt(part);
+            long mask = 0xFFFFFFFFL << (32 - Integer.parseInt(r[1])) & 0xFFFFFFFFL;
+            if ((ip & mask) == (base & mask)) return true;
+        }
         return false;
     }
 

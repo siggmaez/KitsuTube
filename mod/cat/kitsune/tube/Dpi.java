@@ -564,6 +564,9 @@ final class Dpi {
                 boolean splitFailed = now - blocked.getOrDefault(site(host), 0L) < 120_000;
                 boolean relayLive = now - relayDown > 60_000;
                 boolean google = Relay.allowed(host.toLowerCase());
+                if (host.matches("[0-9.]+") || !google || host.contains("googlevideo")) {
+                    log("запрос " + host + ":" + port + (google ? ", через сервер" : ", НЕ через сервер (не Google)"));
+                }
                 if (google && (viaRelay || relayOnly || relayFallback && splitFailed && relayLive)) {
                     long opening0 = System.currentTimeMillis();
                     Relay relay = openRelay(host, port, viaRelay || relayOnly);

@@ -19,8 +19,28 @@ async function signed(env, host, port, t, s) {
   return diff === 0;
 }
 
+// Google's own address ranges: the app sometimes asks for a server by number, not by name.
+const RANGES = ['64.233.160.0/19', '66.102.0.0/20', '66.249.64.0/19', '72.14.192.0/18', '74.125.0.0/16',
+  '108.177.0.0/17', '142.250.0.0/15', '172.217.0.0/16', '173.194.0.0/16', '209.85.128.0/17', '216.58.192.0/19',
+  '216.239.32.0/19', '192.178.0.0/15'];
+
+function googleNumber(host) {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
+  const p = host.split('.').map(Number);
+  if (p.some((n) => n > 255)) return false;
+  const ip = ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+  return RANGES.some((r) => {
+    const [b, len] = r.split('/');
+    const q = b.split('.').map(Number);
+    const base = ((q[0] << 24) | (q[1] << 16) | (q[2] << 8) | q[3]) >>> 0;
+    const mask = (0xffffffff << (32 - Number(len))) >>> 0;
+    return ((ip & mask) >>> 0) === ((base & mask) >>> 0);
+  });
+}
+
 function allowed(host) {
-  return /^[a-z0-9.-]{3,253}$/.test(host) && ALLOWED.some((d) => host === d || host.endsWith('.' + d));
+  return /^[a-z0-9.-]{3,253}$/.test(host) &&
+    (ALLOWED.some((d) => host === d || host.endsWith('.' + d)) || googleNumber(host));
 }
 
 export default {
