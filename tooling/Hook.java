@@ -1,6 +1,8 @@
 import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.Opcodes;
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21s;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc;
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile;
@@ -44,6 +46,9 @@ import java.util.zip.ZipFile;
  *    colours that do not come from resources.
  * 5. StaticLayout.Builder.obtain goes through cat.kitsune.tube.Badges, which puts a
  *    badge after the names it knows.
+ * 6. The player's own network stack (Platypus) asks java.net.ProxySelector for a proxy
+ *    only when a flag is on, which is not so for every account; the flag is forced on,
+ *    so the route the user chose reaches the video too.
  * Only the dex files that changed are written.
  */
 public final class Hook {
@@ -55,7 +60,10 @@ public final class Hook {
 
     private static final String TYPEFACE = "Landroid/graphics/Typeface;", SKIN = "Lcat/kitsune/tube/Skin;";
 
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths;
+    private static final String RESOLVER =
+            "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
+
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -71,11 +79,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0) {
-            throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models);
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1) {
+            throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
+                    + ", resolver " + resolvers);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
-                + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths);
+                + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
+                + ", proxy flag " + resolvers);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -148,10 +158,31 @@ public final class Hook {
         return takes.size() == 2 && takes.get(1).toString().equals(DETAILS);
     }
 
+    /** AndroidProxySettingResolver.a(Intent, MediaFetchController, ConnectivityManager, boolean). */
+    private static boolean isResolver(Method method) {
+        if (!method.getDefiningClass().equals(RESOLVER) || !method.getName().equals("a")) return false;
+        List<? extends CharSequence> takes = method.getParameterTypes();
+        return takes.size() == 4 && takes.get(3).toString().equals("Z") && method.getImplementation() != null;
+    }
+
+    /** The last parameter, the flag, is true whatever was passed. */
+    private static Method forceProxy(Method method) {
+        MethodImplementation body = method.getImplementation();
+        int register = body.getRegisterCount() - 1;
+        MutableMethodImplementation changed = new MutableMethodImplementation(body);
+        changed.addInstruction(0, register < 16
+                ? new BuilderInstruction11n(Opcode.CONST_4, register, 1)
+                : new BuilderInstruction21s(Opcode.CONST_16, register, 1));
+        resolvers++;
+        return new ImmutableMethod(method.getDefiningClass(), method.getName(), method.getParameters(),
+                method.getReturnType(), method.getAccessFlags(), method.getAnnotations(),
+                method.getHiddenApiRestrictions(), changed);
+    }
+
     private static boolean touches(DexBackedDexFile dex) {
         for (ClassDef type : dex.getClasses()) {
             for (Method method : type.getMethods()) {
-                if (isModel(method)) return true;
+                if (isModel(method) || isResolver(method)) return true;
                 if (method.getImplementation() == null) continue;
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
@@ -278,7 +309,8 @@ public final class Hook {
             @Override
             public Rewriter<Method> getMethodRewriter(Rewriters rewriters) {
                 Rewriter<Method> usual = super.getMethodRewriter(rewriters);
-                return method -> isModel(method) ? announce(usual.rewrite(method)) : usual.rewrite(method);
+                return method -> isModel(method) ? announce(usual.rewrite(method))
+                        : isResolver(method) ? forceProxy(usual.rewrite(method)) : usual.rewrite(method);
             }
         });
     }

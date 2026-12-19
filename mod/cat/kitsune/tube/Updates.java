@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 
 final class Updates {
 
-    static final String VERSION = "0.9.1.12";
+    static final String VERSION = "0.9.1.13";
 
     private static final String LATEST = "https://api.github.com/repos/siggmaez/KitsuTube/releases/latest";
     private static final String PAGE = "https://github.com/siggmaez/KitsuTube/releases/latest";
