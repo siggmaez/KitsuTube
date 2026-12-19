@@ -303,6 +303,10 @@ final class Dpi {
             report.append("  не отвечает: ").append(no.getMessage()).append('\n');
         }
         report.append(throughRelay()).append('\n');
+        report.append(download("Cloudflare, имя speed.cloudflare.com",
+                "https://speed.cloudflare.com/__down?bytes=300000")).append('\n');
+        report.append(download("Cloudflare, имя workers.dev",
+                "https://" + Relay.HOST + "/blob?n=300000")).append('\n');
         for (int i = 0; i < hosts.length; i++) {
             try {
                 report.append(parts.get(i).get(45, java.util.concurrent.TimeUnit.SECONDS));
@@ -312,6 +316,25 @@ final class Dpi {
         }
         run.shutdownNow();
         return report.append("\nПоследние события\n").append(events()).toString().trim();
+    }
+
+    /** A plain download without any bypass, to tell a blocked name from a blocked address. */
+    private static String download(String what, String address) {
+        long t = System.currentTimeMillis();
+        long got = 0;
+        try {
+            HttpURLConnection link = (HttpURLConnection) new URL(address).openConnection(Proxy.NO_PROXY);
+            link.setConnectTimeout(8000);
+            link.setReadTimeout(8000);
+            try (InputStream in = link.getInputStream()) {
+                byte[] buffer = new byte[16384];
+                for (int n; (n = in.read(buffer)) > 0; ) got += n;
+            }
+            return what + "\n  получено " + got / 1024 + " КБ за " + (System.currentTimeMillis() - t) / 1000.0 + " с\n";
+        } catch (IOException broken) {
+            return what + "\n  оборвалось на " + got / 1024 + " КБ через " + (System.currentTimeMillis() - t) / 1000.0
+                    + " с: " + broken + "\n";
+        }
     }
 
     /** Downloads a file of about a megabyte through the relay and says how far it got. */

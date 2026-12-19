@@ -27,6 +27,11 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/') return new Response('KitsuTube relay');
+    if (url.pathname === '/blob') {
+      // a file of n bytes (at most 1 MB), for the access check in the app
+      const n = Math.min(Math.max(Number(url.searchParams.get('n')) || 0, 1), 1048576);
+      return new Response(new Uint8Array(n), { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
+    }
     if (url.pathname !== '/r' || req.headers.get('Upgrade') !== 'websocket') {
       return new Response('not found', { status: 404 });
     }
