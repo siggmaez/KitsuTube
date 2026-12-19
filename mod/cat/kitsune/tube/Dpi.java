@@ -497,7 +497,13 @@ final class Dpi {
                 if (google && (viaRelay || relayOnly || relayFallback && splitFailed && relayLive)) {
                     Relay relay = openRelay(host, port, viaRelay || relayOnly);
                     if (relay != null) {
-                        tunnel(near, from, relay, null);
+                        // the app speaks first: keep its first message, so a relay that stays silent can be redone
+                        byte[] opening = port == 443 ? record(from) : null;
+                        if (opening != null && opening.length > 5 && opening[0] == 0x16) {
+                            tunnel(near, from, relay, opening, host, port);
+                        } else {
+                            tunnel(near, from, relay, opening, null, port);
+                        }
                         return;
                     }
                 }
@@ -509,7 +515,7 @@ final class Dpi {
                     } catch (IOException none) {
                         Relay relay = relayFallback && relayLive && google ? openRelay(host, port, false) : null;
                         if (relay == null) throw none;
-                        tunnel(near, from, relay, hello);
+                        tunnel(near, from, relay, hello, null, port);
                         return;
                     }
                     far = answered.socket;
@@ -554,18 +560,61 @@ final class Dpi {
         }
     }
 
-    private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first) throws IOException {
+    private static final int SILENT_MS = 2500;
+
+    /**
+     * Sends the first message and waits for the relay's first answer. When none comes (the way back to the
+     * phone sometimes swallows it), the connection is made anew, up to twice; the app would give up by itself.
+     */
+    private static Relay answered(Relay relay, byte[] first, String host, int port, byte[][] got) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            final Relay now = relay;
+            relay.send(first, 0, first.length);
+            java.util.concurrent.Future<byte[]> answer = pool.submit(() -> {
+                byte[] buffer = new byte[16384];
+                int n = now.read(buffer);
+                return n <= 0 ? new byte[0] : Arrays.copyOf(buffer, n);
+            });
+            try {
+                got[0] = answer.get(SILENT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                return relay;
+            } catch (java.util.concurrent.TimeoutException silent) {
+                answer.cancel(true);
+                relay.close();
+                log("сервер KitsuTube для " + host + ": тишина " + SILENT_MS + " мс, соединяюсь заново");
+                if (attempt >= 2) throw new IOException("relay: silent");
+                relay = Relay.open(host, port);
+            } catch (InterruptedException | java.util.concurrent.ExecutionException broken) {
+                relay.close();
+                throw new IOException("relay: " + broken);
+            }
+        }
+    }
+
+    private static void tunnel(Socket near, InputStream from, Relay relay, byte[] first, String redo, int port)
+            throws IOException {
         final long began = System.currentTimeMillis();
         final java.util.concurrent.atomic.AtomicLong down = new java.util.concurrent.atomic.AtomicLong();
         final java.util.concurrent.atomic.AtomicLong up = new java.util.concurrent.atomic.AtomicLong();
         try {
-            if (first != null) relay.send(first, 0, first.length);
+            byte[][] got = {null};
+            if (first != null && redo != null) {
+                relay = answered(relay, first, redo, port, got);
+            } else if (first != null) {
+                relay.send(first, 0, first.length);
+            }
+            final Relay live = relay;
+            final byte[] already = got[0];
             served.incrementAndGet();
             pool.execute(() -> {
                 try {
                     byte[] buffer = new byte[16384];
                     OutputStream to = near.getOutputStream();
-                    for (int n; (n = relay.read(buffer)) > 0; ) {
+                    if (already != null && already.length > 0) {
+                        to.write(already);
+                        down.addAndGet(already.length);
+                    }
+                    for (int n; (n = live.read(buffer)) > 0; ) {
                         to.write(buffer, 0, n);
                         down.addAndGet(n);
                     }
@@ -580,7 +629,7 @@ final class Dpi {
             });
             byte[] buffer = new byte[16384];
             for (int n; (n = from.read(buffer)) > 0; ) {
-                relay.send(buffer, 0, n);
+                live.send(buffer, 0, n);
                 up.addAndGet(n);
             }
         } finally {
