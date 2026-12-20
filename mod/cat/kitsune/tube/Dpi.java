@@ -316,6 +316,7 @@ final class Dpi {
         report.append('\n');
         if (!Relay.info.isEmpty()) report.append(" ").append(Relay.info).append('\n');
         report.append(throughRelay()).append('\n');
+        report.append(addresses()).append('\n');
         report.append(download("Cloudflare, имя speed.cloudflare.com",
                 "https://speed.cloudflare.com/__down?bytes=300000")).append('\n');
         report.append(download("Cloudflare, имя workers.dev",
@@ -331,6 +332,28 @@ final class Dpi {
         }
         run.shutdownNow();
         return report.append("\nПоследние события\n").append(events()).toString().trim();
+    }
+
+    /** The relay tried at every address it can use, a hundred kilobytes each, at the same time. */
+    private static String addresses() {
+        StringBuilder r = new StringBuilder("Адреса сервера KitsuTube (по 100 КБ с каждого)\n");
+        try {
+            List<java.net.InetAddress> list = Relay.candidates();
+            ExecutorService pool = Executors.newFixedThreadPool(list.size());
+            List<java.util.concurrent.Future<String>> answers = new ArrayList<>();
+            for (java.net.InetAddress a : list) answers.add(pool.submit(() -> Relay.probe(a, 100000)));
+            for (java.util.concurrent.Future<String> answer : answers) {
+                try {
+                    r.append("  ").append(answer.get(20, java.util.concurrent.TimeUnit.SECONDS)).append('\n');
+                } catch (Exception late) {
+                    r.append("  не закончилось за 20 с\n");
+                }
+            }
+            pool.shutdownNow();
+        } catch (IOException broken) {
+            r.append("  ").append(broken).append('\n');
+        }
+        return r.toString();
     }
 
     /** A plain download without any bypass, to tell a blocked name from a blocked address. */

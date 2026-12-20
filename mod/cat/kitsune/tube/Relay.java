@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.Socket;
@@ -75,13 +77,54 @@ final class Relay {
     /** The way the first TLS flight to the relay went out last time (see Dpi.pieces). */
     private static volatile int way = 1;
 
+    /** Other Cloudflare addresses that serve the relay: some providers cut the ones the name resolves to. */
+    static final String[] EXTRA = {"162.159.192.1", "162.159.137.1", "104.16.0.1", "188.114.96.1",
+            "172.67.154.22", "104.21.34.32"};
+    /** The address that worked last. */
+    private static volatile String good;
+
+    /** The last good address, then what the name resolves to, then the others. */
+    static List<InetAddress> candidates() throws IOException {
+        List<InetAddress> list = new ArrayList<>();
+        String first = good;
+        if (first != null) list.add(InetAddress.getByName(first));
+        for (InetAddress a : Dpi.resolve(HOST)) if (!list.contains(a)) list.add(a);
+        for (String x : EXTRA) {
+            InetAddress a = InetAddress.getByName(x);
+            if (!list.contains(a)) list.add(a);
+        }
+        return list;
+    }
+
+    /** One try of the relay at one address: how many bytes of a file came and how fast, or why not. */
+    static String probe(InetAddress address, int bytes) {
+        long t = System.currentTimeMillis();
+        long got = 0;
+        try (Socket plain = new Socket(Proxy.NO_PROXY)) {
+            plain.connect(new InetSocketAddress(address, 443), 4000);
+            plain.setTcpNoDelay(true);
+            plain.setSoTimeout(6000);
+            Tls tls = Tls.open(plain, HOST, way);
+            byte[] ask = ("GET /blob?n=" + bytes + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII);
+            tls.write(ask, 0, ask.length);
+            byte[] buffer = new byte[16384];
+            InputStream in = tls.input();
+            for (int n; got < bytes && (n = in.read(buffer)) > 0; ) got += n;
+            return address.getHostAddress() + ": " + got / 1024 + " КБ за " + (System.currentTimeMillis() - t) / 1000.0 + " с";
+        } catch (IOException no) {
+            return address.getHostAddress() + ": оборвалось на " + got / 1024 + " КБ через "
+                    + (System.currentTimeMillis() - t) / 1000.0 + " с (" + no.getMessage() + ")";
+        }
+    }
+
     static Relay open(String host, int port) throws IOException {
         IOException last = new IOException("relay: no address");
-        InetAddress[] addresses = Dpi.resolve(HOST);
-        for (int i = 0; i < 3; i++) {
+        List<InetAddress> addresses = candidates();
+        for (int i = 0; i < 6; i++) {
             // the way that worked first, then another, then none at all
-            int now = i == 0 ? way : i == 1 ? (way == 1 ? 0 : 1) : -1;
-            InetAddress address = addresses[i % addresses.length];
+            int now = i % 3 == 0 ? way : i % 3 == 1 ? (way == 1 ? 0 : 1) : -1;
+            InetAddress address = addresses.get(i % addresses.size());
             Socket plain = new Socket(Proxy.NO_PROXY);
             try {
                 plain.connect(new InetSocketAddress(address, 443), 4000);
@@ -104,6 +147,7 @@ final class Relay {
                 }
                 plain.setSoTimeout(0);
                 if (now >= 0) way = now;
+                good = address.getHostAddress();
                 return new Relay(tls);
             } catch (IOException no) {
                 plain.close();
