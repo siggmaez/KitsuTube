@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -108,6 +108,7 @@ public final class SettingsActivity extends Activity {
             case NET: net(); break;
             case PLUGINS: plugins(); break;
             case LOGS: logs(); break;
+            case ACCOUNT: account(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -144,6 +145,8 @@ public final class SettingsActivity extends Activity {
 
     private void home() {
         hero("KitsuTube", "YouTube 21.35.448 · версия " + VERSION);
+        section("Аккаунт");
+        group(go("group", "Telegram", telegram(), ACCOUNT));
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
@@ -579,6 +582,9 @@ public final class SettingsActivity extends Activity {
 
     private void badges() {
         back("Значки");
+        if (!Auth.allows(this)) {
+            group(row("lock", "Значки закрыты", "Подтвердите Telegram, и они появятся", null, () -> open(ACCOUNT)));
+        }
         group(flag("star", "Показывать значки", "Рядом с именем канала", "badges"));
         section("Какие бывают");
         View[] kinds = new View[Badges.KINDS.length];
@@ -645,7 +651,13 @@ public final class SettingsActivity extends Activity {
         View[] routes = new View[Net.ORDER.length];
         for (int i = 0; i < routes.length; i++) {
             final int choice = Net.ORDER[i];
-            routes[i] = option("lock", Net.ROUTES[choice], Net.ROUTE_NOTES[choice], Net.route(this) == choice, () -> {
+            final boolean shut = choice == Net.RELAY && !Auth.allows(this);
+            routes[i] = option("lock", Net.ROUTES[choice], Net.ROUTE_NOTES[choice] + (shut ? " · нужно подтвердить Telegram" : ""),
+                    Net.route(this) == choice, () -> {
+                if (shut) {
+                    open(ACCOUNT);
+                    return;
+                }
                 if (choice == Net.OWN && Net.address(Net.proxy(this)) == null) {
                     askProxy();
                     return;
@@ -659,6 +671,42 @@ public final class SettingsActivity extends Activity {
                 + "«Через сервер KitsuTube» пускает весь трафик YouTube через наш сервер. Вход в аккаунт идёт через "
                 + "MicroG и обход не использует. Проверка доступа лежит в «Логи»."
                 + (Dpi.served.get() > 0 ? "\nСоединений через обход с запуска: " + Dpi.served.get() : ""));
+    }
+
+    /** One line for the home page and the report. */
+    private String telegram() {
+        if (!Auth.enabled()) return "Сервис подтверждения пока не подключён";
+        return Auth.verified(this) ? "Подтверждён: " + Auth.who(this) : "Не подтверждён: серверные функции закрыты";
+    }
+
+    private void account() {
+        back("Telegram");
+        section("Подтверждение аккаунта");
+        if (!Auth.enabled()) {
+            group(row("info", "Сервис не подключён", "Пока всё открыто без подтверждения", null, null));
+        } else if (Auth.verified(this)) {
+            group(row("group", "Подтверждён", Auth.who(this), null, null),
+                    row("lock", "Выйти", "Токен будет стёрт с телефона", null, () -> {
+                        Auth.forget(this);
+                        show(false);
+                    }));
+        } else {
+            String waiting = Auth.progress;
+            group(row("group", "Подтвердить через Telegram",
+                    waiting.isEmpty() ? "Откроется бот: нажмите Start и «Да, это я»" : waiting, null,
+                    () -> {
+                        Auth.login(this, () -> {
+                            if (!isFinishing() && !isDestroyed()) show(false);
+                        });
+                        show(false);
+                    }));
+            if (!waiting.isEmpty()) group(row("motion", "Обновить", null, null, () -> show(false)));
+        }
+        section("Что открывается подтверждением");
+        group(row("star", "Значки", "Значки каналов рядом с именем", null, null),
+                row("lock", "Через сервер KitsuTube", "Трафик YouTube через наш сервер", null, null));
+        note("Токен хранится только на этом телефоне, уходит только сервису подтверждения и в журналы не пишется. "
+                + "Бот узнаёт ваш Telegram-имя и id, пароль или номер телефона ему не нужны.");
     }
 
     private void logs() {
@@ -689,7 +737,9 @@ public final class SettingsActivity extends Activity {
 
     /** What the report needs to know about the phone and the network, nothing personal. */
     private String environment() {
-        StringBuilder r = new StringBuilder("Телефон: Android ").append(android.os.Build.VERSION.RELEASE)
+        StringBuilder r = new StringBuilder("Telegram: ").append(!Auth.enabled() ? "сервис не подключён"
+                : Auth.verified(this) ? "подтверждён" : "не подтверждён").append('\n')
+                .append("Телефон: Android ").append(android.os.Build.VERSION.RELEASE)
                 .append(", режим «").append(Net.ROUTES[Net.route(this)]).append("», пояс ")
                 .append(java.util.TimeZone.getDefault().getID()).append('\n');
         try {

@@ -56,6 +56,8 @@ final class Net {
     /** The two modes that are no longer offered count as "Авто". */
     static int route(Context c) {
         int saved = Style.pick(c, "route", ROUTES, AUTO);
+        // the server's route needs the confirmed Telegram account (once the service is set up)
+        if (saved == RELAY && !Auth.allows(c)) return AUTO;
         return saved == BYPASS || saved == OWN ? AUTO : saved;
     }
 
@@ -83,7 +85,7 @@ final class Net {
         int route = route(c);
         Log.i("KitsuTube", "route: " + ROUTES[route] + (route == AUTO ? (inRussia(c) ? ", Russian SIM or network" : ", not Russia") : ""));
         if (route == AUTO) route = inRussia(c) ? BYPASS : DIRECT;
-        Dpi.relayFallback = route == BYPASS && route(c) == AUTO;
+        Dpi.relayFallback = route == BYPASS && route(c) == AUTO && Auth.allows(c);
         Dpi.relayOnly = route == RELAY;
         if (route == RELAY) route = BYPASS;
         try {

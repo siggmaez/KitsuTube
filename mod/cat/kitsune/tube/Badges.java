@@ -43,7 +43,7 @@ public final class Badges {
     private static long asked = -EVERY;
 
     static boolean enabled(Context c) {
-        return Style.prefs(c).getBoolean("badges", true);
+        return Style.prefs(c).getBoolean("badges", true) && Auth.allows(c);
     }
 
     /** Called when a screen of YouTube comes back: takes the list again if it is old. */
