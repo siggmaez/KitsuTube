@@ -18,7 +18,7 @@ final class Journal {
     private Journal() {
     }
 
-    /** The last lines: all warnings and errors, and the mod's own notes of any level. */
+    /** The last lines: all errors, YouTube's own warnings, and the mod's own notes of any level. */
     static String app() {
         ArrayDeque<String> kept = new ArrayDeque<>();
         Process process = null;
@@ -30,7 +30,10 @@ final class Journal {
                     if (!m.matches()) continue;
                     String level = m.group(2), tag = m.group(3);
                     boolean ours = tag.startsWith("KitsuTube");
-                    if (!ours && !level.equals("W") && !level.equals("E") && !level.equals("F")) continue;
+                    // YouTube's own tags matter (YT.onesie and the like); the system's chatter at warning level does not
+                    boolean youtube = tag.startsWith("YT.") || tag.toLowerCase().contains("cronet");
+                    boolean bad = level.equals("E") || level.equals("F") || (level.equals("W") && youtube);
+                    if (!ours && !bad) continue;
                     String message = m.group(4);
                     if (message.length() > WIDTH) message = message.substring(0, WIDTH) + "…";
                     kept.addLast(m.group(1) + " " + level + " " + tag + ": " + message);

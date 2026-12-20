@@ -671,7 +671,7 @@ public final class SettingsActivity extends Activity {
         section("События обхода");
         column.addView(mono(events), gap(-1, -2, 4));
         section("Журнал приложения");
-        note("Мод и YouTube: все предупреждения и ошибки, последние строки");
+        note("Записи мода, ошибки и предупреждения YouTube, последние строки");
         column.addView(mono(app), gap(-1, -2, 4));
         group(row("tune", "Скопировать всё", "Отчёт о телефоне, события обхода и журнал", null,
                         () -> copy("KitsuTube " + VERSION + "\n" + environment() + "\nСобытия обхода\n" + events
