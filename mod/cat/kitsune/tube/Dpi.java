@@ -64,6 +64,11 @@ final class Dpi {
         }
     }
 
+    /** The same lines, for the "Логи" page. */
+    static String journal() {
+        return events().trim();
+    }
+
     private static String events() {
         synchronized (events) {
             return events.isEmpty() ? "  пока ничего" : "  " + String.join("\n  ", events);

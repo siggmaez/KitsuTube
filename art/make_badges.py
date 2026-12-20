@@ -1,4 +1,4 @@
-"""Draws the three nick badges (art/badge_*.png) from the shape of the KitsuTube icon.
+"""Draws the four nick badges (art/badge_*.png) from the shape of the KitsuTube icon.
 
     python art/make_badges.py
 """
@@ -78,10 +78,11 @@ if __name__ == "__main__":
         "creator": badge((29, 29, 29, 255), True, True),
         "friend": badge((229, 57, 53, 255), False, False),
         "supporter": badge((142, 68, 240, 255), False, False),
+        "tester": badge((30, 170, 90, 255), False, False),
     }
     for name, image in out.items():
         image.save(os.path.join(HERE, "badge_%s.png" % name), optimize=True)
-    sheet = Image.new("RGB", (SIZE * 3 + 80, SIZE + 40), (24, 26, 30))
+    sheet = Image.new("RGB", (SIZE * 4 + 100, SIZE + 40), (24, 26, 30))
     for i, image in enumerate(out.values()):
         sheet.paste(image, (20 + i * (SIZE + 20), 20), image)
     sheet.save(os.path.join(HERE, "badges_preview.png"))

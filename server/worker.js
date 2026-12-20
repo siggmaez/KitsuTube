@@ -3,7 +3,7 @@
 // position, a settings slot holds the mod's own switches, a badge is a channel
 // handle with the kind of badge it was given. No accounts, no addresses.
 
-const KINDS = ["creator", "friend", "supporter"];
+const KINDS = ["creator", "friend", "supporter", "tester"];
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUESTS = 3; // with the host, four

@@ -31,14 +31,14 @@ final class Net {
 
     /** The numbers are what is saved, so new ones go at the end. */
     static final int DIRECT = 0, BYPASS = 1, OWN = 2, AUTO = 3, RELAY = 4;
-    static final String[] ROUTES = {"Напрямую", "Обход блокировки", "Свой прокси", "Авто", "Через сервер KitsuTube"};
-    static final String[] ROUTE_NOTES = {"Как обычный YouTube",
+    static final String[] ROUTES = {"Выключен", "Обход блокировки", "Свой прокси", "Авто", "Через сервер KitsuTube"};
+    static final String[] ROUTE_NOTES = {"Как обычный YouTube, без обхода",
             "Защищённый DNS и разделённый первый пакет, без чужих серверов",
             "HTTP-прокси без пароля, адрес и порт",
             "Обход включается сам с российской SIM, иначе напрямую",
             "Трафик YouTube идёт через сервер KitsuTube, если без него не открывается"};
     /** The order they are offered in. */
-    static final int[] ORDER = {AUTO, RELAY, BYPASS, DIRECT, OWN};
+    static final int[] ORDER = {AUTO, RELAY, DIRECT};
 
     private static final String[] RUSSIAN_ZONES = {"Europe/Moscow", "Europe/Kaliningrad", "Europe/Samara",
             "Europe/Volgograd", "Europe/Saratov", "Europe/Ulyanovsk", "Europe/Astrakhan", "Europe/Kirov",
@@ -53,8 +53,10 @@ final class Net {
         return Style.pick(c, "region", REGIONS, 0);
     }
 
+    /** The two modes that are no longer offered count as "Авто". */
     static int route(Context c) {
-        return Style.pick(c, "route", ROUTES, AUTO);
+        int saved = Style.pick(c, "route", ROUTES, AUTO);
+        return saved == BYPASS || saved == OWN ? AUTO : saved;
     }
 
     static String proxy(Context c) {
@@ -79,8 +81,9 @@ final class Net {
     static void start(Context c) {
         region(c, region(c));
         int route = route(c);
+        Log.i("KitsuTube", "route: " + ROUTES[route] + (route == AUTO ? (inRussia(c) ? ", Russian SIM or network" : ", not Russia") : ""));
         if (route == AUTO) route = inRussia(c) ? BYPASS : DIRECT;
-        Dpi.relayFallback = route == BYPASS && Style.pick(c, "route", ROUTES, AUTO) == AUTO;
+        Dpi.relayFallback = route == BYPASS && route(c) == AUTO;
         Dpi.relayOnly = route == RELAY;
         if (route == RELAY) route = BYPASS;
         try {

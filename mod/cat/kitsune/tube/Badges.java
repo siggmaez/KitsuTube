@@ -1,6 +1,6 @@
 /*
  * KitsuTube (GPL-3.0). The badges shown beside a channel's name: the creator's,
- * a friend's and a supporter's. The list comes from KitsuTube's server.
+ * a friend's, a supporter's and a tester's. The list comes from KitsuTube's server.
  */
 package cat.kitsune.tube;
 
@@ -28,10 +28,10 @@ import java.util.Map;
 
 public final class Badges {
 
-    static final String[] KINDS = {"creator", "friend", "supporter"};
-    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер"};
+    static final String[] KINDS = {"creator", "friend", "supporter", "tester"};
+    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер", "Тестер"};
     static final String[] ABOUT = {"Тот, кто сделал KitsuTube. Иконка с короной",
-            "Красная иконка", "Фиолетовая иконка"};
+            "Красная иконка", "Фиолетовая иконка", "Зелёная иконка: проверяет новые версии"};
 
     private static final long EVERY = 30L * 60 * 1000;
     private static final String SERVER = "https://kitsutube.sonic-nurali.workers.dev";
@@ -63,10 +63,12 @@ public final class Badges {
                 try (InputStream in = link.getInputStream()) {
                     String text = new String(in.readAllBytes(), "UTF-8");
                     if (read(text)) Style.prefs(app).edit().putString("badges_list", text).apply();
+                    android.util.Log.i("KitsuTube", "badges: list taken, " + handles.size() + " channels");
                 } finally {
                     link.disconnect();
                 }
             } catch (Exception offline) {
+                android.util.Log.w("KitsuTube", "badges: " + offline);
                 asked = -EVERY; // try again the next time
             }
         }, "kitsutube-badges").start();

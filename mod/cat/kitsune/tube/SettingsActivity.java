@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18;
+            NET = 17, PLUGINS = 18, LOGS = 19;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -107,6 +107,7 @@ public final class SettingsActivity extends Activity {
             case ADMIN: admin(); break;
             case NET: net(); break;
             case PLUGINS: plugins(); break;
+            case LOGS: logs(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -154,12 +155,13 @@ public final class SettingsActivity extends Activity {
                 go("link", "Регион и доступ", Net.REGIONS[Net.region(this)] + " · " + Net.ROUTES[Net.route(this)], NET),
                 go("tune", "Плагины", "Установить и настроить", PLUGINS),
                 go("contrast", "Амбиент-свет", Glow.MODES[Glow.mode(this)], AMBIENT),
-                go("star", "Значки", "Создатель, друзья, саппортеры", BADGES),
+                go("star", "Значки", "Создатель, друзья, саппортеры, тестеры", BADGES),
                 go("lock", "Приватность", "Код на вход, чистые ссылки", PRIVACY),
                 go("star", "Фишки и комфорт", "Кот, защита экрана, точки", FUN),
                 go("motion", "Итоги недели", "Сколько смотрели и пропустили", STATS),
                 go("folder", "Служебное", "Бэкап, обновления, диагностика", SERVICE),
-                go("info", "О проекте", "Версия, исходники и участники", ABOUT));
+                go("info", "О проекте", "Версия, исходники и участники", ABOUT),
+                go("tune", "Логи", "События функций и проверка доступа", LOGS));
     }
 
     private void look() {
@@ -653,14 +655,36 @@ public final class SettingsActivity extends Activity {
             });
         }
         group(routes);
-        if (Net.route(this) == Net.OWN) {
-            group(row("tune", "Адрес прокси", Net.proxy(this), null, this::askProxy));
-        }
-        note("«Обход блокировки» помогает там, где YouTube режут фильтры провайдера (DPI). Если закрыт сам "
-                + "адрес серверов, нужен свой прокси или VPN. Вход в аккаунт идёт через MicroG и обход не использует."
+        note("«Авто» включает обход сама с российской SIM или сетью, иначе работает как обычный YouTube. "
+                + "«Через сервер KitsuTube» пускает весь трафик YouTube через наш сервер. Вход в аккаунт идёт через "
+                + "MicroG и обход не использует. Проверка доступа лежит в «Логи»."
                 + (Dpi.served.get() > 0 ? "\nСоединений через обход с запуска: " + Dpi.served.get() : ""));
+    }
+
+    private void logs() {
+        back("Логи");
+        section("Проверка доступа");
         group(row("info", "Проверить доступ", "Какие серверы YouTube отвечают и каким способом", null,
                 this::checkAccess));
+        final String events = Dpi.journal();
+        final String app = Journal.app();
+        section("События обхода");
+        column.addView(mono(events), gap(-1, -2, 4));
+        section("Журнал приложения");
+        note("Мод и YouTube: все предупреждения и ошибки, последние строки");
+        column.addView(mono(app), gap(-1, -2, 4));
+        group(row("tune", "Скопировать всё", "Отчёт о телефоне, события обхода и журнал", null,
+                        () -> copy("KitsuTube " + VERSION + "\n" + environment() + "\nСобытия обхода\n" + events
+                                + "\n\nЖурнал приложения\n" + app)),
+                row("motion", "Обновить", null, null, () -> show(false)));
+    }
+
+    private TextView mono(String words) {
+        TextView view = text(words, 11, false, Style.ink(this));
+        view.setTypeface(android.graphics.Typeface.MONOSPACE);
+        view.setTextIsSelectable(true);
+        view.setPadding(px(16), px(8), px(16), px(8));
+        return view;
     }
 
     /** What the report needs to know about the phone and the network, nothing personal. */

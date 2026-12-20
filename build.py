@@ -320,7 +320,8 @@ def layer(sdk, base_path):
                          ("res/kitsutube/background.png", os.path.join(ROOT, "art", "background.png")),
                          ("assets/kitsutube/badge_creator.png", os.path.join(ROOT, "art", "badge_creator.png")),
                          ("assets/kitsutube/badge_friend.png", os.path.join(ROOT, "art", "badge_friend.png")),
-                         ("assets/kitsutube/badge_supporter.png", os.path.join(ROOT, "art", "badge_supporter.png"))):
+                         ("assets/kitsutube/badge_supporter.png", os.path.join(ROOT, "art", "badge_supporter.png")),
+                         ("assets/kitsutube/badge_tester.png", os.path.join(ROOT, "art", "badge_tester.png"))):
         with open(source, "rb") as handle:
             changed[name] = handle.read()
     return changed

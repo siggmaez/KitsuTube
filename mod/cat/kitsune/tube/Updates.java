@@ -116,6 +116,7 @@ final class Updates {
             try {
                 Release release = latest();
                 own.edit().putLong("update_checked", System.currentTimeMillis()).apply();
+                Log.i("KitsuTube", "update check: latest " + (release == null ? "none" : release.version) + ", have " + VERSION);
                 if (release == null || !newer(release.version, VERSION)
                         || release.version.equals(own.getString("update_skipped", null))) {
                     return;
