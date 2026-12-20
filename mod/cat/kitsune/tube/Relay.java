@@ -98,22 +98,27 @@ final class Relay {
 
     /** One try of the relay at one address: how many bytes of a file came and how fast, or why not. */
     static String probe(InetAddress address, int bytes) {
+        return probe(address, HOST, way, bytes, address.getHostAddress());
+    }
+
+    /** The same for any name of the relay and any way of sending the first flight (1 split, 0 whole, -1 none). */
+    static String probe(InetAddress address, String name, int how, int bytes, String label) {
         long t = System.currentTimeMillis();
         long got = 0;
         try (Socket plain = new Socket(Proxy.NO_PROXY)) {
             plain.connect(new InetSocketAddress(address, 443), 4000);
             plain.setTcpNoDelay(true);
             plain.setSoTimeout(6000);
-            Tls tls = Tls.open(plain, HOST, way);
-            byte[] ask = ("GET /blob?n=" + bytes + " HTTP/1.1\r\nHost: " + HOST + "\r\nConnection: close\r\n\r\n")
+            Tls tls = Tls.open(plain, name, how);
+            byte[] ask = ("GET /blob?n=" + bytes + " HTTP/1.1\r\nHost: " + name + "\r\nConnection: close\r\n\r\n")
                     .getBytes(StandardCharsets.US_ASCII);
             tls.write(ask, 0, ask.length);
             byte[] buffer = new byte[16384];
             InputStream in = tls.input();
             for (int n; got < bytes && (n = in.read(buffer)) > 0; ) got += n;
-            return address.getHostAddress() + ": " + got / 1024 + " КБ за " + (System.currentTimeMillis() - t) / 1000.0 + " с";
+            return label + ": " + got / 1024 + " КБ за " + (System.currentTimeMillis() - t) / 1000.0 + " с";
         } catch (IOException no) {
-            return address.getHostAddress() + ": оборвалось на " + got / 1024 + " КБ через "
+            return label + ": оборвалось на " + got / 1024 + " КБ через "
                     + (System.currentTimeMillis() - t) / 1000.0 + " с (" + no.getMessage() + ")";
         }
     }

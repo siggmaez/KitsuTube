@@ -317,6 +317,7 @@ final class Dpi {
         if (!Relay.info.isEmpty()) report.append(" ").append(Relay.info).append('\n');
         report.append(throughRelay()).append('\n');
         report.append(addresses()).append('\n');
+        report.append(names()).append('\n');
         report.append(download("Cloudflare, имя speed.cloudflare.com",
                 "https://speed.cloudflare.com/__down?bytes=300000")).append('\n');
         report.append(download("Cloudflare, имя workers.dev",
@@ -353,6 +354,39 @@ final class Dpi {
         } catch (IOException broken) {
             r.append("  ").append(broken).append('\n');
         }
+        return r.toString();
+    }
+
+    /** Three names of the same relay, each with every way of the first TLS flight and with the system's own TLS. */
+    private static String names() {
+        String[] names = {Relay.HOST, "lumen-assets.sonic-nurali.workers.dev", "pixelcache.sonic-nurali.workers.dev"};
+        String[] ways = {"разбито", "целиком", "без хитростей"};
+        int[] how = {1, 0, -1};
+        StringBuilder r = new StringBuilder("Имена сервера и способы рукопожатия (по 100 КБ)\n");
+        ExecutorService pool = Executors.newFixedThreadPool(12);
+        List<String> labels = new ArrayList<>();
+        List<java.util.concurrent.Future<String>> answers = new ArrayList<>();
+        for (String name : names) {
+            for (int i = 0; i < how.length; i++) {
+                final String n = name;
+                final int h = how[i];
+                final String label = name.split("\\.")[0] + ", " + ways[i];
+                labels.add(label);
+                answers.add(pool.submit(() -> Relay.probe(Dpi.resolve(n)[0], n, h, 100000, label)));
+            }
+            labels.add(name.split("\\.")[0] + ", как в обычном приложении");
+            answers.add(pool.submit(() -> download("", "https://" + name + "/blob?n=100000").trim()
+                    .replace("\n", " ").replace("  ", " ")));
+        }
+        for (int i = 0; i < answers.size(); i++) {
+            try {
+                String a = answers.get(i).get(25, java.util.concurrent.TimeUnit.SECONDS);
+                r.append("  ").append(a.startsWith(labels.get(i)) ? a : labels.get(i) + ": " + a).append('\n');
+            } catch (Exception late) {
+                r.append("  ").append(labels.get(i)).append(": не закончилось за 25 с\n");
+            }
+        }
+        pool.shutdownNow();
         return r.toString();
     }
 
