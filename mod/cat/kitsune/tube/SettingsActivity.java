@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -60,7 +60,7 @@ public final class SettingsActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
-        else open(where >= DESIGN && where <= FONT || where == HIDE ? LOOK : HOME);
+        else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS ? LOOK : HOME);
     }
 
     @Override
@@ -112,6 +112,7 @@ public final class SettingsActivity extends Activity {
             case PREMIUM: premium(); break;
             case HIDE: hide(); break;
             case FILTER: filter(); break;
+            case SUBS: subtitles(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -181,7 +182,12 @@ public final class SettingsActivity extends Activity {
                 go("colors", "Акцент и цвета", Style.ACCENT_NAMES[Style.accentChoice(this)], ACCENT),
                 go("font", "Шрифт", Style.FONT_NAMES[Style.fontChoice(this)], FONT));
         section("Что показывать");
-        group(go("tune", "Скрыть элементы", "Кнопки, стримы, посты, просмотры, лайки, описание", HIDE));
+        group(go("tune", "Скрыть элементы", "Кнопки, стримы, посты, просмотры, лайки, описание", HIDE),
+                go("tune", "Субтитры", Subtitles.NAMES[Subtitles.choice(this)], SUBS));
+        section("Плеер");
+        group(toggle("motion", "Волнистая полоска", "Просмотренное — волной, цветом вашего акцента",
+                Style.prefs(this).getBoolean("wave", true),
+                on -> Style.prefs(this).edit().putBoolean("wave", on).apply()));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"));
@@ -405,6 +411,21 @@ public final class SettingsActivity extends Activity {
                         "hide_transcript_section", "hide_video_details_section", "hide_channel_links_section",
                         "hide_featured_channels_section", "hide_ai_generated_video_summary_section",
                         "hide_ask_section"));
+        restartRow();
+    }
+
+    private void subtitles() {
+        back("Субтитры");
+        section("Стиль");
+        View[] rows = new View[Subtitles.NAMES.length];
+        for (int i = 0; i < rows.length; i++) {
+            final int choice = i;
+            rows[i] = option("tune", Subtitles.NAMES[i], null, Subtitles.choice(this) == i, () -> {
+                Style.prefs(this).edit().putInt("subs", choice).apply();
+                show(false);
+            });
+        }
+        group(rows);
         restartRow();
     }
 

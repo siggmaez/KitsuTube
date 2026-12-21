@@ -1,6 +1,7 @@
 import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.Opcodes;
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21s;
@@ -13,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.MethodImplementation;
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
+import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction22c;
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c;
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction3rc;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
@@ -53,6 +55,8 @@ import java.util.zip.ZipFile;
  * 7. Cronet requests bound to a network (bindToNetwork) skip the proxy and go out directly,
  *    where the video request of a signed-in account goes; the network handle is
  *    forced to "none", so every request follows the route the user chose.
+ * 8. The rectangles the player's time bar draws go through cat.kitsune.tube.Wave.
+ * 9. A caption style, once made, goes to cat.kitsune.tube.Subtitles.
  * Only the dex files that changed are written.
  */
 public final class Hook {
@@ -67,7 +71,7 @@ public final class Hook {
     private static final String RESOLVER =
             "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
 
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems;
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -83,13 +87,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1) {
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2) {
             throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
-                    + ", resolver " + resolvers + ", bound " + bound);
+                    + ", resolver " + resolvers + ", bound " + bound + ", wave " + waves + ", captions " + styles);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -235,10 +239,81 @@ public final class Hook {
                 method.getHiddenApiRestrictions(), changed);
     }
 
+    /** The player's time bar (jla in 21.35.448) drawing itself. */
+    private static boolean isTimeBar(Method method) {
+        return method.getDefiningClass().equals("Ljla;") && method.getName().equals("onDraw")
+                && method.getImplementation() != null;
+    }
+
+    /** Its rectangles are drawn by Wave: the same registers, the canvas becoming an argument. */
+    private static Method waved(Method method) {
+        MutableMethodImplementation changed = new MutableMethodImplementation(method.getImplementation());
+        int at = 0;
+        for (Instruction instruction : method.getImplementation().getInstructions()) {
+            int here = at++;
+            if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
+                    && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) continue;
+            MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+            if (!call.getDefiningClass().equals("Landroid/graphics/Canvas;")
+                    || !(call.getName().equals("drawRect") || call.getName().equals("drawRoundRect"))) continue;
+            List<CharSequence> takes = new java.util.ArrayList<>();
+            takes.add("Landroid/graphics/Canvas;");
+            takes.addAll(call.getParameterTypes());
+            ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Wave;",
+                    call.getName(), takes, "V");
+            if (instruction instanceof Instruction35c) {
+                Instruction35c c = (Instruction35c) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction35c(Opcode.INVOKE_STATIC,
+                        c.getRegisterCount(), c.getRegisterC(), c.getRegisterD(), c.getRegisterE(),
+                        c.getRegisterF(), c.getRegisterG(), ours));
+            } else {
+                Instruction3rc r = (Instruction3rc) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                        r.getStartRegister(), r.getRegisterCount(), ours));
+            }
+            waves++;
+        }
+        return with(method, changed);
+    }
+
+    /** A constructor of the caption style (arkf in 21.35.448). */
+    private static boolean isCaptionStyle(Method method) {
+        return method.getDefiningClass().equals("Larkf;") && method.getName().equals("<init>")
+                && method.getImplementation() != null;
+    }
+
+    /** Before it returns, the finished object is shown to Subtitles. */
+    private static Method restyled(Method method) {
+        MutableMethodImplementation changed = new MutableMethodImplementation(method.getImplementation());
+        int object = -1, at = 0;
+        java.util.ArrayList<Integer> returns = new java.util.ArrayList<>();
+        for (Instruction instruction : method.getImplementation().getInstructions()) {
+            if (instruction.getOpcode() == Opcode.IPUT) object = ((Instruction22c) instruction).getRegisterB();
+            if (instruction.getOpcode() == Opcode.RETURN_VOID) returns.add(at);
+            at++;
+        }
+        if (object < 0 || returns.size() != 1) throw new IllegalStateException("caption style is not as expected");
+        ImmutableMethodReference to = new ImmutableMethodReference("Lcat/kitsune/tube/Subtitles;", "styled",
+                Arrays.asList("Ljava/lang/Object;"), "V");
+        // the call takes the place of the return, so jumps to the return still pass through it
+        changed.replaceInstruction(returns.get(0), new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                object, 1, to));
+        changed.addInstruction(returns.get(0) + 1, new BuilderInstruction10x(Opcode.RETURN_VOID));
+        styles++;
+        return with(method, changed);
+    }
+
+    private static Method with(Method method, MethodImplementation body) {
+        return new ImmutableMethod(method.getDefiningClass(), method.getName(), method.getParameters(),
+                method.getReturnType(), method.getAccessFlags(), method.getAnnotations(),
+                method.getHiddenApiRestrictions(), body);
+    }
+
     private static boolean touches(DexBackedDexFile dex) {
         for (ClassDef type : dex.getClasses()) {
             for (Method method : type.getMethods()) {
-                if (isModel(method) || isResolver(method) || isBinding(method) || isSystemProxy(method)) return true;
+                if (isModel(method) || isResolver(method) || isBinding(method) || isSystemProxy(method)
+                        || isTimeBar(method) || isCaptionStyle(method)) return true;
                 if (method.getImplementation() == null) continue;
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
@@ -368,7 +443,9 @@ public final class Hook {
                 return method -> isModel(method) ? announce(usual.rewrite(method))
                         : isResolver(method) ? forceProxy(usual.rewrite(method))
                         : isBinding(method) ? unbind(usual.rewrite(method))
-                        : isSystemProxy(method) ? systemProxy(usual.rewrite(method)) : usual.rewrite(method);
+                        : isSystemProxy(method) ? systemProxy(usual.rewrite(method))
+                        : isTimeBar(method) ? waved(usual.rewrite(method))
+                        : isCaptionStyle(method) ? restyled(usual.rewrite(method)) : usual.rewrite(method);
             }
         });
     }
