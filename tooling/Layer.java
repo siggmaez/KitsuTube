@@ -213,7 +213,7 @@ public final class Layer {
         return activity;
     }
 
-    /** A "KitsuTube" row just above the row the base patches add. */
+    /** A "KitsuTube" row in the place of the row the base patches add; their notice is in "О проекте". */
     private static boolean addRow(ResXmlElement parent, String own) {
         int index = 0;
         Iterator<ResXmlElement> children = parent.getElements();
@@ -228,6 +228,7 @@ public final class Layer {
                 ResXmlElement intent = row.newElement("intent");
                 text(intent, "targetPackage", TARGET_PACKAGE, own);
                 text(intent, "targetClass", TARGET_CLASS, "cat.kitsune.tube.SettingsActivity");
+                parent.remove(child);
                 return true;
             }
             index++;

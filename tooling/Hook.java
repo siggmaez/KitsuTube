@@ -57,6 +57,7 @@ import java.util.zip.ZipFile;
  *    forced to "none", so every request follows the route the user chose.
  * 8. The rectangles the player's time bar draws go through cat.kitsune.tube.Wave.
  * 9. A caption style, once made, goes to cat.kitsune.tube.Subtitles.
+ * 10. Drawable.draw goes through cat.kitsune.tube.Shapes.
  * Only the dex files that changed are written.
  */
 public final class Hook {
@@ -71,7 +72,7 @@ public final class Hook {
     private static final String RESOLVER =
             "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
 
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles;
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -93,7 +94,7 @@ public final class Hook {
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", drawables " + shapes);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -157,6 +158,18 @@ public final class Hook {
         return (call.getDefiningClass().equals("Landroid/text/Layout;")
                 || call.getDefiningClass().equals("Landroid/text/StaticLayout;"))
                 && call.getName().equals("getDesiredWidth") && call.getReturnType().equals("F");
+    }
+
+    /** drawable.draw(canvas): Shapes.draw takes the drawable and the canvas. */
+    private static boolean drawable(Instruction instruction) {
+        if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
+                && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) return false;
+        MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+        return call.getName().equals("draw") && call.getReturnType().equals("V")
+                && (call.getDefiningClass().equals("Landroid/graphics/drawable/Drawable;")
+                || call.getDefiningClass().equals("Landroid/graphics/drawable/BitmapDrawable;"))
+                && call.getParameterTypes().size() == 1
+                && call.getParameterTypes().get(0).toString().equals("Landroid/graphics/Canvas;");
     }
 
     private static boolean isModel(Method method) {
@@ -327,7 +340,7 @@ public final class Hook {
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
                             || layout(instruction) || setText(instruction)
-                            || width(instruction)) return true;
+                            || width(instruction) || drawable(instruction)) return true;
                 }
             }
         }
@@ -377,6 +390,21 @@ public final class Hook {
                         MethodReference old = (MethodReference) ((ReferenceInstruction) instruction).getReference();
                         ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Badges;",
                                 "getDesiredWidth", old.getParameterTypes(), "F");
+                        if (instruction instanceof Instruction35c) {
+                            Instruction35c c = (Instruction35c) instruction;
+                            return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),
+                                    c.getRegisterC(), c.getRegisterD(), c.getRegisterE(), c.getRegisterF(),
+                                    c.getRegisterG(), ours);
+                        }
+                        Instruction3rc r = (Instruction3rc) instruction;
+                        return new ImmutableInstruction3rc(Opcode.INVOKE_STATIC_RANGE, r.getStartRegister(),
+                                r.getRegisterCount(), ours);
+                    }
+                    if (drawable(instruction)) {
+                        shapes++;
+                        ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Shapes;",
+                                "draw", Arrays.asList("Landroid/graphics/drawable/Drawable;",
+                                "Landroid/graphics/Canvas;"), "V");
                         if (instruction instanceof Instruction35c) {
                             Instruction35c c = (Instruction35c) instruction;
                             return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),

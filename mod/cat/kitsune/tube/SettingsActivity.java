@@ -337,15 +337,31 @@ public final class SettingsActivity extends Activity {
         }
         section("KitsuTube " + VERSION);
         group(web("link", "Исходный код", "github.com/siggmaez/KitsuTube · GPL-3.0",
-                        "https://github.com/siggmaez/KitsuTube"),
-                web("info", "Morphe patches", "Вход через MicroG, воспроизведение, реклама",
+                "https://github.com/siggmaez/KitsuTube"));
+        section("Благодарности");
+        group(web("star", "Morphe patches", "Вход через MicroG, воспроизведение, реклама, скрытие элементов",
                         "https://github.com/MorpheApp/morphe-patches"),
+                web("star", "MicroG-RE", "Вход в аккаунт, Apache 2.0", "https://github.com/MorpheApp/MicroG-RE"),
+                web("star", "SponsorBlock", "База рекламных вставок, CC BY-NC-SA 4.0", "https://sponsor.ajay.app"),
                 web("download", "NewPipeExtractor", "Получение потоков, GPL-3.0",
                         "https://github.com/TeamNewPipe/NewPipeExtractor"),
                 web("palette", "liquidglass", "Оптика стекла, MIT, Yassine Bouane",
                         "https://github.com/ybouane/liquidglass"),
                 web("star", "Значки Material Symbols", "Google, Apache 2.0",
                         "https://github.com/google/material-design-icons"));
+        // the patches' licence asks for their notice to reach the person who uses the app, word for word
+        note("Morphe NOTICE\n\nhttps://github.com/MorpheApp/morphe-patches\n\n"
+                + "GPLv3 Section 7b: Preservation of User Notices\n\nAll derivative works (source code and "
+                + "binaries) must include this NOTICE text and provide it to the software user.\n\n"
+                + "Portions of this software are provided \"AS IS\" by the Morphe software project. Any express "
+                + "or implied warranties, including the implied warranties of merchantability and fitness for a "
+                + "particular purpose, are disclaimed.\n\nGPLv3 Section 7c: Prohibiting Misrepresentation of "
+                + "Origin\n\nYou are prohibited from misrepresenting the origin of the Program, and modified "
+                + "versions of the Program must be identified and marked in reasonable ways as different from the "
+                + "original version so as not to cause confusion regarding their origin.\n\nGPLv3 Section 7e: "
+                + "Declining Grant of Trademark Rights\n\nThis License does not grant any rights or permission "
+                + "under trademark law to use the name \"Morphe\" or any of the Program's trade names, "
+                + "trademarks, service marks, or logos.");
     }
 
     private void player() {
