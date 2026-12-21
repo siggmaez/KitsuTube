@@ -241,8 +241,10 @@ public final class Hook {
 
     /** The player's time bar (jla in 21.35.448) drawing itself. */
     private static boolean isTimeBar(Method method) {
-        // jla is the bar; jli draws each of its pieces (the whole of it, or one chapter)
+        // jla is the bar; jli draws each of its pieces (the whole of it, or one chapter);
+        // pkr draws the gradient of the played part
         return (method.getDefiningClass().equals("Ljla;") && method.getName().equals("onDraw")
+                || method.getDefiningClass().equals("Lpkr;") && method.getName().equals("cJ")
                 || method.getDefiningClass().equals("Ljli;") && method.getName().equals("b")
                 && method.getParameterTypes().size() == 1) && method.getImplementation() != null;
     }

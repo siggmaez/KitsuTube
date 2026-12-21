@@ -55,6 +55,7 @@ public final class Wave {
     private static boolean wave(Canvas canvas, float left, float top, float right, float bottom, Paint paint) {
         Context c = Watch.context;
         float height = bottom - top, width = right - left;
+        seen(c, width, height, paint);
         if (c == null || height <= 0 || width < height * 2 || !Style.prefs(c).getBoolean("wave", true)
                 || !played(paint)) {
             return false;
@@ -79,6 +80,19 @@ public final class Wave {
             android.util.Log.i("KitsuTube", "wave: drawn " + (int) width + "x" + (int) height);
         }
         return true;
+    }
+
+    private static final java.util.HashSet<String> kinds = new java.util.HashSet<>();
+
+    /** For "Логи": each kind of piece the bar draws, once. */
+    private static void seen(Context c, float width, float height, Paint paint) {
+        if (kinds.size() >= 30) return;
+        String kind = "h=" + (int) height + (width < height * 2 ? " short" : "") + (paint == null ? " drawable"
+                : " colour=" + Integer.toHexString(paint.getColor()) + (paint.getShader() != null ? " shader" : ""));
+        if (kinds.add(kind)) {
+            android.util.Log.i("KitsuTube", "bar: " + kind + " w=" + (int) width
+                    + " wave=" + (c != null && Style.prefs(c).getBoolean("wave", true)));
+        }
     }
 
     /** The played part is painted in a strong colour or a gradient; the rest is grey. */
