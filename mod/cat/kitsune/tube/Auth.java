@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 final class Auth {
 
     /** The address of the confirmation service, https, no slash at the end. Empty: not set up. */
-    static final String URL = "https://kitsu-auth.sonic-nurali.workers.dev";
+    static final String URL = "https://kitsunet-badges.sonic-nurali.workers.dev";
 
     /** What the mod is called to the service. */
     static final String APP = "kitsutube";
