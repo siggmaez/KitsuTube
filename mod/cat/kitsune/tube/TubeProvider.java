@@ -19,12 +19,24 @@ public final class TubeProvider extends ContentProvider {
         Context context = getContext();
         sendDownloadsHere(context);
         quietDefaults(context);
+        rememberQuality(context);
         Watch.context = context.getApplicationContext();
         Skin.load(context);
         Net.start(context);
         Plugins.start(context);
         Extras.install((Application) context.getApplicationContext());
         return true;
+    }
+
+    /** Once: the quality picked in the player is kept for the next videos. It can be turned off. */
+    private static void rememberQuality(Context context) {
+        SharedPreferences own = context.getSharedPreferences("kitsutube", Context.MODE_PRIVATE);
+        if (own.getBoolean("seeded_quality", false)) return;
+        context.getSharedPreferences("morphe_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("morphe_remember_video_quality_last_selected", true)
+                .putBoolean("morphe_remember_shorts_quality_last_selected", true)
+                .apply();
+        own.edit().putBoolean("seeded_quality", true).apply();
     }
 
     /**

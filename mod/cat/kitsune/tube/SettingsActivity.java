@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -114,6 +114,7 @@ public final class SettingsActivity extends Activity {
             case FILTER: filter(); break;
             case SUBS: subtitles(); break;
             case WAVE: wave(); break;
+            case AVATARS: avatars(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -189,6 +190,9 @@ public final class SettingsActivity extends Activity {
         group(go("motion", "Волнистая полоска",
                 Style.prefs(this).getBoolean("wave", true) ? "Волны: " + Wave.LENGTHS[Wave.length(this)]
                         + " · высота: " + Wave.HEIGHTS[Wave.high(this)] : "Выключена", WAVE));
+        section("Аватарки");
+        group(go("palette", "Форма аватарок", Shapes.NAMES[Shapes.shape(this)]
+                + (Style.prefs(this).getBoolean("avatar_spin", false) ? " · крутятся" : ""), AVATARS));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"));
@@ -366,6 +370,11 @@ public final class SettingsActivity extends Activity {
 
     private void player() {
         back("Плеер и лента");
+        section("Качество");
+        group(patch("play", "Запоминать качество", "Выбранное в плеере держится для следующих видео", true,
+                "remember_video_quality_last_selected", "remember_shorts_quality_last_selected"));
+        note("Если в видео такого качества нет, включается самое высокое из тех, что есть. "
+                + "Меняется после перезапуска YouTube.");
         section("Рекламные вставки в видео");
         group(flag("play", "Пропускать вставки", "Спонсоры и самореклама по базе SponsorBlock", "sponsor"));
         note("При включении приложение спрашивает у sponsor.ajay.app вставки для видео: уходят только 4 знака "
@@ -457,6 +466,18 @@ public final class SettingsActivity extends Activity {
         section("Высота");
         choices("wave_high", Wave.HEIGHTS, Wave.high(this));
         note("Меняется сразу: вернитесь к видео.");
+    }
+
+    private void avatars() {
+        back("Форма аватарок");
+        section("Форма");
+        choices("avatar_shape", Shapes.NAMES, Shapes.shape(this));
+        section("Движение");
+        group(toggle("motion", "Крутить", "Фигура медленно вращается, картинка стоит на месте",
+                Style.prefs(this).getBoolean("avatar_spin", false),
+                on -> Style.prefs(this).edit().putBoolean("avatar_spin", on).apply()));
+        note("Действует на аватарки в ленте, под видео и в комментариях. У круга вращения не видно. "
+                + "Вернитесь в ленту и пролистайте.");
     }
 
     private void choices(String key, String[] names, int chosen) {

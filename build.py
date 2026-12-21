@@ -42,7 +42,7 @@ MIN_SDK = 31
 # settings turn: what to hide, background playback and the header logo.
 PATCHES = ["GmsCore support", "Spoof video streams", "Downloads", "Hide ads",
            "Remove background playback restrictions", "Hide layout components", "Navigation bar",
-           "Hide video action buttons", "Change header"]
+           "Hide video action buttons", "Change header", "Video quality"]
 
 GH = "https://github.com/"
 MAVEN = "https://repo1.maven.org/maven2/"
