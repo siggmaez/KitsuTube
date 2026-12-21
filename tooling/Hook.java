@@ -241,8 +241,10 @@ public final class Hook {
 
     /** The player's time bar (jla in 21.35.448) drawing itself. */
     private static boolean isTimeBar(Method method) {
-        return method.getDefiningClass().equals("Ljla;") && method.getName().equals("onDraw")
-                && method.getImplementation() != null;
+        // jla is the bar; jli draws each of its pieces (the whole of it, or one chapter)
+        return (method.getDefiningClass().equals("Ljla;") && method.getName().equals("onDraw")
+                || method.getDefiningClass().equals("Ljli;") && method.getName().equals("b")
+                && method.getParameterTypes().size() == 1) && method.getImplementation() != null;
     }
 
     /** Its rectangles are drawn by Wave: the same registers, the canvas becoming an argument. */
@@ -254,10 +256,11 @@ public final class Hook {
             if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
                     && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) continue;
             MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
-            if (!call.getDefiningClass().equals("Landroid/graphics/Canvas;")
-                    || !(call.getName().equals("drawRect") || call.getName().equals("drawRoundRect"))) continue;
+            boolean gradient = call.getDefiningClass().equals("Latrv;") && call.getName().equals("draw");
+            if (!gradient && (!call.getDefiningClass().equals("Landroid/graphics/Canvas;")
+                    || !(call.getName().equals("drawRect") || call.getName().equals("drawRoundRect")))) continue;
             List<CharSequence> takes = new java.util.ArrayList<>();
-            takes.add("Landroid/graphics/Canvas;");
+            takes.add(gradient ? "Landroid/graphics/drawable/Drawable;" : "Landroid/graphics/Canvas;");
             takes.addAll(call.getParameterTypes());
             ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Wave;",
                     call.getName(), takes, "V");

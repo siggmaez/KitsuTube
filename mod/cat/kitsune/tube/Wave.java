@@ -9,6 +9,8 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 
 /**
  * The played part of the player's bar as a Material 3 wave, in the colour the user chose.
@@ -18,6 +20,7 @@ public final class Wave {
 
     private static final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
+    private static boolean told;
 
     public static void drawRect(Canvas canvas, Rect r, Paint paint) {
         if (!wave(canvas, r.left, r.top, r.right, r.bottom, paint)) canvas.drawRect(r, paint);
@@ -32,6 +35,20 @@ public final class Wave {
         if (!wave(canvas, left, top, right, bottom, paint)) {
             canvas.drawRoundRect(left, top, right, bottom, rx, ry, paint);
         }
+    }
+
+    public static void drawRect(Canvas canvas, RectF r, Paint paint) {
+        if (!wave(canvas, r.left, r.top, r.right, r.bottom, paint)) canvas.drawRect(r, paint);
+    }
+
+    public static void drawRoundRect(Canvas canvas, RectF r, float rx, float ry, Paint paint) {
+        if (!wave(canvas, r.left, r.top, r.right, r.bottom, paint)) canvas.drawRoundRect(r, rx, ry, paint);
+    }
+
+    /** The gradient pieces of the bar are drawables of their own: they are the played part. */
+    public static void draw(Drawable piece, Canvas canvas) {
+        Rect b = piece.getBounds();
+        if (!wave(canvas, b.left, b.top, b.right, b.bottom, null)) piece.draw(canvas);
     }
 
     /** True when this rectangle was the played one and has been drawn as a wave. */
@@ -57,11 +74,16 @@ public final class Wave {
             if (x >= right) break;
         }
         canvas.drawPath(path, line);
+        if (!told) {
+            told = true;
+            android.util.Log.i("KitsuTube", "wave: drawn " + (int) width + "x" + (int) height);
+        }
         return true;
     }
 
     /** The played part is painted in a strong colour or a gradient; the rest is grey. */
     private static boolean played(Paint paint) {
+        if (paint == null) return true;
         if (paint.getShader() != null) return true;
         float[] hsv = new float[3];
         Color.colorToHSV(paint.getColor(), hsv);
