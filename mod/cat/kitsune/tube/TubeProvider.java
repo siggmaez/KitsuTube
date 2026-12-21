@@ -18,6 +18,7 @@ public final class TubeProvider extends ContentProvider {
     public boolean onCreate() {
         Context context = getContext();
         sendDownloadsHere(context);
+        quietDefaults(context);
         Watch.context = context.getApplicationContext();
         Skin.load(context);
         Net.start(context);
@@ -40,6 +41,27 @@ public final class TubeProvider extends ContentProvider {
                 .putBoolean("morphe_external_downloader_action_button", true)
                 .apply();
         own.edit().putBoolean("seeded", true).apply();
+    }
+
+    /**
+     * The added patches hide a number of things on their own; here nothing disappears
+     * until the person asks. And the header of the home page is ours.
+     */
+    private static void quietDefaults(Context context) {
+        SharedPreferences own = context.getSharedPreferences("kitsutube", Context.MODE_PRIVATE);
+        if (own.getBoolean("seeded_hide", false)) return;
+        SharedPreferences.Editor morphe = context.getSharedPreferences("morphe_prefs", Context.MODE_PRIVATE).edit();
+        for (String name : new String[] {"community_button", "links_preview", "members_shelf", "posts_shelf",
+                "store_button", "channel_watermark", "emergency_box", "info_panels", "join_membership_button",
+                "medical_panels", "subscribers_community_guidelines", "tap_and_hold_gradient",
+                "comments_channel_guidelines", "comments_community_guidelines", "comments_create_a_short_button",
+                "comments_thanks_button", "comments_gift_button", "comments_timed_reactions", "timed_reactions",
+                "live_chat_gift_button", "live_chat_shop_button", "live_chat_thanks_button",
+                "live_chat_timed_reactions"}) {
+            morphe.putBoolean("morphe_hide_" + name, false);
+        }
+        morphe.putString("morphe_header_logo", "CUSTOM").apply();
+        own.edit().putBoolean("seeded_hide", true).apply();
     }
 
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }

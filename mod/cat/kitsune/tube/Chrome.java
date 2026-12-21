@@ -196,7 +196,8 @@ final class Chrome {
         boolean hide = name != null
                 && (name.equals("Shorts") && own.getBoolean("hide_shorts", false)
                 || (name.equals("Subscriptions") || name.equals("Подписки")) && own.getBoolean("hide_subs", false)
-                || (name.equals("Create") || name.equals("Создать")) && own.getBoolean("hide_create", false));
+                || (name.equals("Create") || name.equals("Создать")) && own.getBoolean("hide_create", false)
+                || (name.equals("You") || name.equals("Вы")) && own.getBoolean("hide_you", false));
         if (hide) {
             gone.put(tab, true);
             tab.setVisibility(View.GONE);

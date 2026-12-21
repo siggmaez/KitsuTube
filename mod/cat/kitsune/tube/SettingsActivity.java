@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -60,7 +60,7 @@ public final class SettingsActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
-        else open(where >= DESIGN && where <= FONT ? LOOK : HOME);
+        else open(where >= DESIGN && where <= FONT || where == HIDE ? LOOK : HOME);
     }
 
     @Override
@@ -109,6 +109,9 @@ public final class SettingsActivity extends Activity {
             case PLUGINS: plugins(); break;
             case LOGS: logs(); break;
             case ACCOUNT: account(); break;
+            case PREMIUM: premium(); break;
+            case HIDE: hide(); break;
+            case FILTER: filter(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -151,10 +154,12 @@ public final class SettingsActivity extends Activity {
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
         section("Все разделы");
-        group(go("palette", "Оформление", "Стиль интерфейса, тема, цвета и шрифт", LOOK),
+        group(go("star", "Premium", "Видео без рекламы", PREMIUM),
+                go("palette", "Оформление", "Стиль интерфейса, тема, цвета и шрифт", LOOK),
                 go("download", "Скачивание", "Кнопка под видео и папка", DOWNLOADS),
                 go("group", "Смотреть вместе", "До четырёх человек, по коду комнаты", TOGETHER),
                 go("play", "Плеер и лента", "Рекламные вставки, вкладки", PLAYER),
+                go("tune", "Фильтр видео", Filter.AGES[Filter.age(this)], FILTER),
                 go("link", "Регион и доступ", Net.REGIONS[Net.region(this)] + " · " + Net.ROUTES[Net.route(this)], NET),
                 go("tune", "Плагины", "Установить и настроить", PLUGINS),
                 go("contrast", "Амбиент-свет", Glow.MODES[Glow.mode(this)], AMBIENT),
@@ -175,6 +180,8 @@ public final class SettingsActivity extends Activity {
                         + (Style.amoled(this) ? " · AMOLED" : ""), THEME),
                 go("colors", "Акцент и цвета", Style.ACCENT_NAMES[Style.accentChoice(this)], ACCENT),
                 go("font", "Шрифт", Style.FONT_NAMES[Style.fontChoice(this)], FONT));
+        section("Что показывать");
+        group(go("tune", "Скрыть элементы", "Кнопки, стримы, посты, просмотры, лайки, описание", HIDE));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"));
@@ -339,11 +346,98 @@ public final class SettingsActivity extends Activity {
         section("Рекламные вставки в видео");
         group(flag("play", "Пропускать вставки", "Спонсоры и самореклама по базе SponsorBlock", "sponsor"));
         note("При включении приложение спрашивает у sponsor.ajay.app вставки для видео: уходят только 4 знака "
-                + "хеша его номера. Реклама самого YouTube убирается отдельно и всегда.");
+                + "хеша его номера. Реклама самого YouTube выключается в разделе Premium.");
         section("Нижняя панель");
         group(flag("tune", "Убрать Shorts", null, "hide_shorts"),
                 flag("tune", "Убрать «Подписки»", null, "hide_subs"),
                 flag("tune", "Убрать «Создать»", null, "hide_create"));
+    }
+
+    private SharedPreferences morphe() {
+        return getSharedPreferences("morphe_prefs", Context.MODE_PRIVATE);
+    }
+
+    /** One switch over one or several settings of the base patches, named without "morphe_". */
+    private View patch(String icon, String name, String note, boolean unset, String... keys) {
+        return toggle(icon, name, note, morphe().getBoolean("morphe_" + keys[0], unset), on -> {
+            SharedPreferences.Editor edit = morphe().edit();
+            for (String key : keys) edit.putBoolean("morphe_" + key, on);
+            edit.apply();
+        });
+    }
+
+    private void restartRow() {
+        note("Меняется после перезапуска YouTube.");
+        group(row("motion", "Перезапустить YouTube", null, null, this::restart));
+    }
+
+    private void premium() {
+        back("Premium");
+        section("Реклама YouTube");
+        group(patch("play", "Без рекламы", "Ролики перед и внутри видео, баннеры и окна в ленте", true,
+                "hide_video_ads", "hide_general_ads", "hide_fullscreen_ads", "hide_player_popup_ads"));
+        note("GIF в комментариях сюда добавить нельзя: их принимает только сервер YouTube и только от "
+                + "аккаунтов с настоящим Premium.");
+        restartRow();
+    }
+
+    private void hide() {
+        back("Скрыть элементы");
+        section("Нижняя панель");
+        group(flag("tune", "Кнопка Shorts", "Убрать из нижней панели", "hide_shorts"),
+                toggle("tune", "Настройки вместо профиля", "Вкладка «Вы» заменяется кнопкой настроек",
+                        Style.prefs(this).getBoolean("hide_you", false), on -> {
+                            Style.prefs(this).edit().putBoolean("hide_you", on).apply();
+                            morphe().edit().putBoolean("morphe_show_settings_button", on).apply();
+                        }));
+        section("Лента");
+        group(patch("play", "Стримы", "Скрыть прямые трансляции", false, "hide_live_streams"),
+                patch("group", "Посты сообщества", "Скрыть записи каналов", false,
+                        "hide_community_posts", "hide_posts_shelf"),
+                patch("info", "Просмотры", "Скрыть число просмотров", false, "hide_view_count"));
+        section("Под видео");
+        group(patch("star", "Лайки", "Скрыть кнопки «нравится»", false, "hide_like_dislike_button",
+                        "hide_quick_actions_like_button", "hide_quick_actions_dislike_button"),
+                patch("info", "Описание", "Скрыть блоки внутри описания", false, "hide_attributes_section",
+                        "hide_chapters_section", "hide_explore_section", "hide_featured_links_section",
+                        "hide_featured_videos_section", "hide_featured_playlists_section", "hide_hashtag_section",
+                        "hide_how_this_was_made_section", "hide_info_cards_section", "hide_key_concepts_section",
+                        "hide_transcript_section", "hide_video_details_section", "hide_channel_links_section",
+                        "hide_featured_channels_section", "hide_ai_generated_video_summary_section",
+                        "hide_ask_section"));
+        restartRow();
+    }
+
+    private void filter() {
+        back("Фильтр видео");
+        section("По времени публикации");
+        View[] rows = new View[Filter.AGES.length];
+        for (int i = 0; i < rows.length; i++) {
+            final int choice = i;
+            rows[i] = option("motion", Filter.AGES[i], null, Filter.age(this) == i, () -> {
+                Filter.set(this, choice, Filter.words(this));
+                show(false);
+            });
+        }
+        group(rows);
+        section("По хештегам и словам");
+        String words = Filter.words(this);
+        group(row("tune", "Что скрывать", words.isEmpty() ? "Ничего" : words.replace("\n", ", "), null, () -> {
+            android.widget.EditText box = new android.widget.EditText(this);
+            box.setText(words);
+            box.setHint("#shorts\n#реклама\nслово");
+            box.setMinLines(4);
+            new android.app.AlertDialog.Builder(this).setTitle("По одному на строке")
+                    .setView(box)
+                    .setPositiveButton("Сохранить", (d, w) -> {
+                        Filter.set(this, Filter.age(this), box.getText().toString().trim());
+                        show(false);
+                    })
+                    .setNegativeButton("Отмена", null).show();
+        }));
+        note("Работает в ленте, подписках и поиске по тексту карточки: видео скрывается, если в нём есть "
+                + "это слово или подпись о возрасте.");
+        restartRow();
     }
 
     // ------------------------------------------------------------ admin panel
@@ -1014,9 +1108,12 @@ public final class SettingsActivity extends Activity {
         section("Развлечения");
         group(flag("star", "Кот", "Гуляет над нижней панелью", "cat"));
         section("Комфорт");
-        group(flag("contrast", "Защита от выгорания", "Раз в минуту сдвигает картинку на пару точек", "burn"),
+        group(patch("play", "Фоновый режим", "Звук играет при выключенном экране и в других приложениях",
+                        true, "remove_background_playback_restrictions"),
+                flag("contrast", "Защита от выгорания", "Раз в минуту сдвигает картинку на пару точек", "burn"),
                 flag("motion", "Точки против укачивания", "Неподвижные точки по краям экрана", "dots_motion"));
-        note("Включится после возврата на экран YouTube.");
+        note("Фоновый режим меняется после перезапуска, остальное — после возврата на экран YouTube.");
+        group(row("motion", "Перезапустить YouTube", null, null, this::restart));
     }
 
     private void stats() {

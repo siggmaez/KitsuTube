@@ -38,8 +38,11 @@ BASE_VERSION = "21.35.448"
 BASE_SHA256_CERT = "5aad2bee6db95d17e05a08d7d1e64c10a1511879154483916b6ae6c7fd9cb0c6"
 MIN_SDK = 31
 # As little of Morphe's as will do: signing in through MicroG, video that does not stop,
-# the hook that hands the Download button to us, and its ad blocking.
-PATCHES = ["GmsCore support", "Spoof video streams", "Downloads", "Hide ads"]
+# the hook that hands the Download button to us, its ad blocking, and the switches our own
+# settings turn: what to hide, background playback and the header logo.
+PATCHES = ["GmsCore support", "Spoof video streams", "Downloads", "Hide ads",
+           "Remove background playback restrictions", "Hide layout components", "Navigation bar",
+           "Hide video action buttons", "Change header"]
 
 GH = "https://github.com/"
 MAVEN = "https://repo1.maven.org/maven2/"
@@ -181,14 +184,18 @@ def morphe(stock):
     """The stock apk with PATCHES: what a re-signed YouTube needs to work at all."""
     out = os.path.join(WORK, "morphe.apk")
     stamp = out + ".sha256"
-    wanted = sha256(stock) + DOWNLOADS["patches.mpp"][1] + ",".join(PATCHES)
+    header = os.path.join(ROOT, "art", "header")
+    drawn = "".join(sha256(path) for path in sorted(glob.glob(os.path.join(header, "*", "*.png"))))
+    wanted = sha256(stock) + DOWNLOADS["patches.mpp"][1] + ",".join(PATCHES) + drawn
     if os.path.exists(out) and os.path.exists(stamp) and open(stamp).read() == wanted:
         say("morphe: reusing " + out)
         return out
     result = os.path.join(WORK, "morphe.json")
     say("morphe: patching (a few minutes)")
     run("java", "-jar", tool("morphe-cli.jar"), "patch", "-p", tool("patches.mpp"),
-        "--exclusive", *[part for name in PATCHES for part in ("-e", name)],
+        "--exclusive", *[part for name in PATCHES
+                         for part in (("-e", name, "-Ocustom=" + header) if name == "Change header"
+                                      else ("-e", name))],
         "--unsigned", "-t", os.path.join(WORK, "morphe-tmp"), "-r", result, "-o", out, stock)
     report = json.load(open(result, encoding="utf-8"))
     if not report["success"] or report["failedPatches"]:
