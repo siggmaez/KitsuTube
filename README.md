@@ -224,10 +224,34 @@ python plugins/build.py plugins/hello
 | `onPlayback(String id, boolean playing, long positionMs)` | Пару раз в секунду во время игры и один раз при остановке |
 | `onText(CharSequence text)` | Перед показом текста, вернуть тот же или изменённый. Нужно `"text": true` |
 | `onSettings(Activity activity)` | Пользователь открыл настройки плагина; вернуть `true`, если что-то показано |
+| `onDialog(Dialog dialog, View root)` | YouTube показал диалог или нижнюю панель («Поделиться», меню плеера). `root` — всё окно. С 0.9.22 |
+| `shareActions()` | Названия ваших кнопок для меню «Поделиться». Спрашивается после `onLoad`. С 0.9.22 |
+| `onShare(Activity activity, int action, String text)` | Нажата ваша кнопка; `text` — то, чем делятся. Вернуть `true`, если сами вызовете `activity.finish()`. С 0.9.22 |
 
 Всё вызывается в главном потоке, кроме `onText`: он может прийти из другого и вызывается очень часто,
 поэтому должен быть быстрым. `onText` видит не все тексты: часть интерфейса YouTube рисует сам,
 а экран настроек мода через него не проходит.
+
+### Кнопка в «Поделиться»
+
+Если хоть один плагин возвращает что-то из `shareActions()`, в меню «Поделиться» появляется пункт
+«Плагины KitsuTube» со списком этих кнопок. Пример: [`plugins/share-button`](plugins/share-button/ShareButton.java).
+
+```java
+@Override
+public String[] shareActions() {
+    return new String[] {"Моя кнопка"};
+}
+
+@Override
+public boolean onShare(Activity activity, int action, String text) {
+    host.toast(text);
+    return false;
+}
+```
+
+Чтобы менять саму панель YouTube, используйте `onDialog`: имена и устройство панелей YouTube
+меняются от версии к версии.
 
 ### Что даёт Host
 

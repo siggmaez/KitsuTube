@@ -58,6 +58,7 @@ import java.util.zip.ZipFile;
  * 8. The rectangles the player's time bar draws go through cat.kitsune.tube.Wave.
  * 9. A caption style, once made, goes to cat.kitsune.tube.Subtitles.
  * 10. The circle of the list avatars is made by cat.kitsune.tube.Shapes.
+ * 11. Dialog.show goes through cat.kitsune.tube.Ui, for the plugins.
  * Only the dex files that changed are written.
  */
 public final class Hook {
@@ -72,7 +73,7 @@ public final class Hook {
     private static final String RESOLVER =
             "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
 
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes;
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -88,13 +89,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3) {
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3 || dialogs == 0) {
             throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
                     + ", resolver " + resolvers + ", bound " + bound + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -197,6 +198,16 @@ public final class Hook {
             shapes++;
         }
         return with(method, changed);
+    }
+
+    /** dialog.show(): Ui shows it and tells the plugins. */
+    private static boolean dialog(Instruction instruction) {
+        if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
+                && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) return false;
+        MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+        return call.getName().equals("show") && call.getReturnType().equals("V") && call.getParameterTypes().isEmpty()
+                && (call.getDefiningClass().equals("Landroid/app/Dialog;")
+                || call.getDefiningClass().equals("Landroid/app/AlertDialog;"));
     }
 
     private static boolean isModel(Method method) {
@@ -367,7 +378,7 @@ public final class Hook {
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
                             || layout(instruction) || setText(instruction)
-                            || width(instruction)) return true;
+                            || width(instruction) || dialog(instruction)) return true;
                 }
             }
         }
@@ -417,6 +428,20 @@ public final class Hook {
                         MethodReference old = (MethodReference) ((ReferenceInstruction) instruction).getReference();
                         ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Badges;",
                                 "getDesiredWidth", old.getParameterTypes(), "F");
+                        if (instruction instanceof Instruction35c) {
+                            Instruction35c c = (Instruction35c) instruction;
+                            return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),
+                                    c.getRegisterC(), c.getRegisterD(), c.getRegisterE(), c.getRegisterF(),
+                                    c.getRegisterG(), ours);
+                        }
+                        Instruction3rc r = (Instruction3rc) instruction;
+                        return new ImmutableInstruction3rc(Opcode.INVOKE_STATIC_RANGE, r.getStartRegister(),
+                                r.getRegisterCount(), ours);
+                    }
+                    if (dialog(instruction)) {
+                        dialogs++;
+                        ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Ui;",
+                                "show", Arrays.asList("Landroid/app/Dialog;"), "V");
                         if (instruction instanceof Instruction35c) {
                             Instruction35c c = (Instruction35c) instruction;
                             return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),

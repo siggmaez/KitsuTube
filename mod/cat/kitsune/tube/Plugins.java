@@ -170,7 +170,10 @@ final class Plugins {
     static void start(Context c) {
         List<Info> wanted = new ArrayList<>();
         for (Info info : installed(c)) if (enabled(c, info.id)) wanted.add(info);
-        if (wanted.isEmpty()) return;
+        if (wanted.isEmpty()) {
+            offer(c);
+            return;
+        }
         // two starts in a row that did not last ten seconds: the plugins are the suspects
         int unfinished = store(c).getInt("#unfinished", 0);
         if (unfinished >= 2) {
@@ -186,6 +189,7 @@ final class Plugins {
         new Handler(Looper.getMainLooper()).postDelayed(
                 () -> store(c).edit().putInt("#unfinished", 0).apply(), 10_000);
         for (Info info : wanted) load(c, info);
+        offer(c);
     }
 
     private static void load(Context c, Info info) {
@@ -265,6 +269,66 @@ final class Plugins {
         running.remove(one);
         errors.put(one.id, "остановлен после ошибки: " + broken);
         Log.w(TAG, one.id, broken);
+    }
+
+    static void dialog(android.app.Dialog dialog) {
+        if (running.isEmpty() || dialog.getWindow() == null) return;
+        each(plugin -> plugin.onDialog(dialog, dialog.getWindow().getDecorView()));
+    }
+
+    /** One button of the share menu and the plugin it belongs to. */
+    static final class Shared {
+        final String id, label;
+        final int number;
+
+        Shared(String id, int number, String label) {
+            this.id = id;
+            this.number = number;
+            this.label = label;
+        }
+    }
+
+    static List<Shared> shareActions() {
+        List<Shared> found = new ArrayList<>();
+        each(plugin -> {
+            String[] names = plugin.shareActions();
+            if (names == null) return;
+            for (Running one : running) {
+                if (one.plugin != plugin) continue;
+                for (int i = 0; i < names.length; i++) found.add(new Shared(one.id, i, names[i]));
+            }
+        });
+        return found;
+    }
+
+    /** True when the plugin keeps the screen it was given. */
+    static boolean share(Activity activity, Shared action, String text) {
+        for (Running one : running) {
+            if (!one.id.equals(action.id)) continue;
+            try {
+                return one.plugin.onShare(activity, action.number, text);
+            } catch (Throwable broken) {
+                drop(one, broken);
+            }
+        }
+        return false;
+    }
+
+    /** The share menu has our entry only while there is something behind it. */
+    private static void offer(Context c) {
+        int state = shareActions().isEmpty()
+                ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        android.content.ComponentName entry = new android.content.ComponentName(c.getPackageName(),
+                "cat.kitsune.tube.ShareActivity");
+        try {
+            if (c.getPackageManager().getComponentEnabledSetting(entry) != state) {
+                c.getPackageManager().setComponentEnabledSetting(entry, state,
+                        android.content.pm.PackageManager.DONT_KILL_APP);
+            }
+        } catch (RuntimeException absent) {
+            Log.w(TAG, "share entry", absent);
+        }
     }
 
     static void screen(Activity activity) {

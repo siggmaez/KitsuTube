@@ -6,6 +6,8 @@
 package cat.kitsune.tube;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.view.View;
 
 public abstract class Plugin {
 
@@ -35,6 +37,32 @@ public abstract class Plugin {
      */
     public CharSequence onText(CharSequence text) {
         return text;
+    }
+
+    /**
+     * YouTube has just shown a dialog or a bottom panel (the share panel, the player's menu and
+     * so on); "root" is the whole of its window, to add views to or to search. Much of a panel
+     * is filled in a moment later: use root.post or a layout listener. Since KitsuTube 0.9.22.
+     */
+    public void onDialog(Dialog dialog, View root) {
+    }
+
+    /**
+     * Buttons for the share menu, by their names; asked once, after onLoad. When any plugin
+     * has one, the share menu gets the entry "Плагины KitsuTube" that lists them.
+     * Since KitsuTube 0.9.22.
+     */
+    public String[] shareActions() {
+        return null;
+    }
+
+    /**
+     * The user picked your button number "action". "text" is what was shared, usually a link.
+     * "activity" is an empty screen over the app, for your own dialogs. Return false and it is
+     * closed at once; return true and call activity.finish() yourself when you are done.
+     */
+    public boolean onShare(Activity activity, int action, String text) {
+        return false;
     }
 
     /** The user tapped your plugin in the settings. Return false if there is nothing to show. */

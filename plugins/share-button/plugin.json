@@ -1,0 +1,9 @@
+{
+  "id": "share-button",
+  "name": "Кнопка в «Поделиться»",
+  "version": "1.0",
+  "author": "KitsuTube",
+  "description": "Пример: копирует ссылку без отслеживающих меток",
+  "main": "example.ShareButton",
+  "api": 1
+}

@@ -198,6 +198,16 @@ public final class Layer {
         text(filter.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
         text(filter.newElement("data"), "mimeType", MIME_TYPE, "text/plain");
 
+        // the plugins' buttons in the share menu; turned on by Plugins only while there is one
+        ResXmlElement share = activity(app, "cat.kitsune.tube.ShareActivity", 0x01030010);
+        text(share, "label", LABEL, "Плагины KitsuTube");
+        value(share, "exported", EXPORTED, ValueType.BOOLEAN, -1);
+        value(share, "enabled", 0x0101000e, ValueType.BOOLEAN, 0);
+        ResXmlElement shared = share.newElement("intent-filter");
+        text(shared.newElement("action"), "name", NAME, "android.intent.action.SEND");
+        text(shared.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
+        text(shared.newElement("data"), "mimeType", MIME_TYPE, "text/plain");
+
         ResXmlElement service = app.newElement("service");
         text(service, "name", NAME, "cat.kitsune.tube.DownloadService");
         value(service, "exported", EXPORTED, ValueType.BOOLEAN, 0);
