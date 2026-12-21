@@ -64,43 +64,96 @@ final class Auth {
 
     /** Opens the bot and waits until the person has pressed the buttons there. */
     static void login(Activity from, Runnable then) {
-        if (!enabled() || !progress.isEmpty()) return;
+        if (!enabled() || !progress.isEmpty() && waiting) return;
+        waiting = true;
         progress = "Открываю Telegram…";
         new Thread(() -> {
             try {
                 String[] start = begin(URL);
+                // kept, so that the wait can go on if Android closes the app while the person is in Telegram
+                Style.prefs(from).edit().putString("tg_poll", start[1])
+                        .putString("tg_poll_until", String.valueOf(System.currentTimeMillis() + GIVE_UP)).apply();
+                note("link received, opening the bot");
                 from.runOnUiThread(() -> from.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(start[0]))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
-                progress = "Жду подтверждения в боте";
-                long until = System.currentTimeMillis() + GIVE_UP;
-                while (System.currentTimeMillis() < until) {
-                    Thread.sleep(EVERY);
-                    String[] done = poll(URL, start[1]);
-                    if (done == null) continue;
-                    Style.prefs(from).edit().putString("tg_token", done[0]).putString("tg_name", done[1])
-                            .putString("tg_user", done[2]).apply();
-                    progress = "";
-                    from.runOnUiThread(then);
+                await(from, then);
+            } catch (IOException | RuntimeException broken) {
+                finish(from, then, "Не вышло: " + broken.getMessage());
+            }
+        }, "kitsutube-login").start();
+    }
+
+    /** Takes up a sign-in that was started and not finished. */
+    static void resume(Activity from, Runnable then) {
+        if (!enabled() || waiting || verified(from) || Style.prefs(from).getString("tg_poll", "").isEmpty()) return;
+        waiting = true;
+        progress = "Жду подтверждения в боте";
+        note("waiting again for the answer");
+        new Thread(() -> await(from, then), "kitsutube-login").start();
+    }
+
+    private static volatile boolean waiting;
+
+    private static void await(Activity from, Runnable then) {
+        progress = "Жду подтверждения в боте";
+        String id = Style.prefs(from).getString("tg_poll", "");
+        long until;
+        try {
+            until = Long.parseLong(Style.prefs(from).getString("tg_poll_until", "0"));
+        } catch (NumberFormatException broken) {
+            until = 0;
+        }
+        String said = "";
+        while (System.currentTimeMillis() < until) {
+            try {
+                Thread.sleep(EVERY);
+                String[] done = poll(URL, id);
+                if (done == null) {
+                    said = changed(said, "not confirmed yet");
+                    continue;
+                }
+                Style.prefs(from).edit().putString("tg_token", done[0]).putString("tg_name", done[1])
+                        .putString("tg_user", done[2]).apply();
+                note("confirmed");
+                finish(from, then, "");
+                return;
+            } catch (Status answer) {
+                if (answer.code == 403 || answer.code == 410) {
+                    finish(from, then, answer.code == 403 ? "Вход отменён в боте" : "Ссылка устарела, попробуйте ещё раз");
                     return;
                 }
-                progress = "Время вышло, попробуйте ещё раз";
+                said = changed(said, "service answered " + answer.code);
+            } catch (IOException network) {
+                // a phone may cut the network of an app in the background: go on asking
+                said = changed(said, "no connection: " + network.getClass().getSimpleName() + " " + network.getMessage());
             } catch (InterruptedException stop) {
-                progress = "";
+                waiting = false;
                 return;
-            } catch (IOException | RuntimeException broken) {
-                progress = "Не вышло: " + broken.getMessage();
             }
-            from.runOnUiThread(then);
-            // the message stays for the screen to show once, then is cleared by the next try
-            new Thread(() -> {
-                try {
-                    Thread.sleep(8000);
-                } catch (InterruptedException ignored) {
-                    // nothing to do
-                }
-                progress = "";
-            }).start();
-        }, "kitsutube-login").start();
+        }
+        finish(from, then, "Время вышло, попробуйте ещё раз");
+    }
+
+    private static void finish(Activity from, Runnable then, String words) {
+        Style.prefs(from).edit().remove("tg_poll").remove("tg_poll_until").apply();
+        progress = words;
+        waiting = false;
+        if (!words.isEmpty()) note(words);
+        from.runOnUiThread(then);
+    }
+
+    static boolean waiting() {
+        return waiting;
+    }
+
+    private static String changed(String before, String now) {
+        if (!now.equals(before)) note(now);
+        return now;
+    }
+
+    /** A line for "Логи"; never a token, a code or a poll id. */
+    private static void note(String words) {
+        android.util.Log.i("KitsuTube", "telegram: " + words);
     }
 
     /** The token for one function of the mod's own server, or null when the answer is no (sign in again). */

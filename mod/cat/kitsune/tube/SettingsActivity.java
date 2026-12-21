@@ -691,16 +691,19 @@ public final class SettingsActivity extends Activity {
                         show(false);
                     }));
         } else {
-            String waiting = Auth.progress;
+            Runnable redraw = () -> {
+                if (!isFinishing() && !isDestroyed() && where == ACCOUNT) show(false);
+            };
+            Auth.resume(this, redraw);
+            String words = Auth.progress;
             group(row("group", "Подтвердить через Telegram",
-                    waiting.isEmpty() ? "Откроется бот: нажмите Start и «Да, это я»" : waiting, null,
+                    words.isEmpty() ? "Откроется бот: нажмите Start и «Да, это я»" : words, null,
                     () -> {
-                        Auth.login(this, () -> {
-                            if (!isFinishing() && !isDestroyed()) show(false);
-                        });
+                        Auth.login(this, redraw);
                         show(false);
                     }));
-            if (!waiting.isEmpty()) group(row("motion", "Обновить", null, null, () -> show(false)));
+            // while the answer is awaited the page looks again by itself
+            if (Auth.waiting()) column.postDelayed(redraw, 2500);
         }
         section("Что открывается подтверждением");
         group(row("star", "Значки", "Значки каналов рядом с именем", null, null),
