@@ -30,7 +30,8 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27;
+    private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -115,6 +116,7 @@ public final class SettingsActivity extends Activity {
             case SUBS: subtitles(); break;
             case WAVE: wave(); break;
             case AVATARS: avatars(); break;
+            case PLUGIN_PAGE: pluginPage(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -156,6 +158,19 @@ public final class SettingsActivity extends Activity {
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
+        java.util.List<Plugins.Shared> extra = Plugins.menuItems();
+        if (!extra.isEmpty()) {
+            section("От плагинов");
+            View[] rows = new View[extra.size()];
+            for (int i = 0; i < rows.length; i++) {
+                Plugins.Shared item = extra.get(i);
+                rows[i] = row("tune", item.label, null, null, () -> {
+                    pluginItem = item;
+                    open(PLUGIN_PAGE);
+                });
+            }
+            group(rows);
+        }
         section("Все разделы");
         group(go("star", "Premium", "Видео без рекламы", PREMIUM),
                 go("palette", "Оформление", "Стиль интерфейса, тема, цвета и шрифт", LOOK),
@@ -173,6 +188,15 @@ public final class SettingsActivity extends Activity {
                 go("folder", "Служебное", "Бэкап, обновления, диагностика", SERVICE),
                 go("info", "О проекте", "Версия, исходники и участники", ABOUT),
                 go("tune", "Логи", "События функций и проверка доступа", LOGS));
+    }
+
+    private void pluginPage() {
+        back(pluginItem == null ? "Плагин" : pluginItem.label);
+        if (pluginItem == null) return;
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        column.addView(page);
+        Plugins.menu(this, pluginItem, page);
     }
 
     private void look() {

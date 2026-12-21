@@ -1,9 +1,9 @@
 {
   "id": "share-button",
-  "name": "Кнопка в «Поделиться»",
+  "name": "Пример UI-хуков",
   "version": "1.0",
   "author": "KitsuTube",
-  "description": "Пример: копирует ссылку без отслеживающих меток",
+  "description": "Пример: кнопка в «Поделиться», пункт меню и вкладка",
   "main": "example.ShareButton",
   "api": 1
 }

@@ -26,6 +26,15 @@ public interface Host {
 
     void seek(long positionMs);
 
+    /** The ids of the plugins that are running, yours among them. Since KitsuTube 0.9.22. */
+    String[] plugins();
+
+    /**
+     * Hands "message" to the onMessage of the plugin "id" and returns its answer; null if it
+     * is not running. Since KitsuTube 0.9.22.
+     */
+    Object send(String id, Object message);
+
     void play();
 
     void pause();

@@ -189,6 +189,8 @@ final class Plugins {
         new Handler(Looper.getMainLooper()).postDelayed(
                 () -> store(c).edit().putInt("#unfinished", 0).apply(), 10_000);
         for (Info info : wanted) load(c, info);
+        each(Plugin::onReady);
+        tabs = list(Plugin::tabs);
         offer(c);
     }
 
@@ -236,6 +238,17 @@ final class Plugins {
 
             @Override public void seek(long positionMs) {
                 main.post(() -> Watch.follow(Watch.playing(), positionMs, 0));
+            }
+
+            @Override public String[] plugins() {
+                String[] ids = new String[running.size()];
+                int i = 0;
+                for (Running one : running) if (i < ids.length) ids[i++] = one.id;
+                return ids;
+            }
+
+            @Override public Object send(String to, Object message) {
+                return Plugins.send(id, to, message);
             }
 
             @Override public void play() {
@@ -288,10 +301,25 @@ final class Plugins {
         }
     }
 
+    /** The bottom panel's tabs, gathered once. */
+    static volatile List<Shared> tabs = new ArrayList<>();
+
+    private interface Names {
+        String[] of(Plugin plugin);
+    }
+
     static List<Shared> shareActions() {
+        return list(Plugin::shareActions);
+    }
+
+    static List<Shared> menuItems() {
+        return list(Plugin::menuItems);
+    }
+
+    private static List<Shared> list(Names asked) {
         List<Shared> found = new ArrayList<>();
         each(plugin -> {
-            String[] names = plugin.shareActions();
+            String[] names = asked.of(plugin);
             if (names == null) return;
             for (Running one : running) {
                 if (one.plugin != plugin) continue;
@@ -299,6 +327,37 @@ final class Plugins {
             }
         });
         return found;
+    }
+
+    static void menu(Activity activity, Shared item, android.widget.LinearLayout page) {
+        one(item.id, plugin -> plugin.onMenu(activity, item.number, page));
+    }
+
+    static void tab(Activity activity, Shared item) {
+        one(item.id, plugin -> plugin.onTab(activity, item.number));
+    }
+
+    private static void one(String id, Call call) {
+        for (Running one : running) {
+            if (!one.id.equals(id)) continue;
+            try {
+                call.to(one.plugin);
+            } catch (Throwable broken) {
+                drop(one, broken);
+            }
+        }
+    }
+
+    private static Object send(String from, String to, Object message) {
+        for (Running one : running) {
+            if (!one.id.equals(to)) continue;
+            try {
+                return one.plugin.onMessage(from, message);
+            } catch (Throwable broken) {
+                drop(one, broken);
+            }
+        }
+        return null;
     }
 
     /** True when the plugin keeps the screen it was given. */

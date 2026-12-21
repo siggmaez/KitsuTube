@@ -33,6 +33,7 @@ final class Chrome {
 
     static void attach(Activity activity) {
         View root = activity.getWindow().getDecorView();
+        screens.put(root, new java.lang.ref.WeakReference<>(activity));
         if (seen.put(root, 0) != null) return;
         root.getViewTreeObserver().addOnPreDrawListener(() -> {
             apply(root);
@@ -80,6 +81,7 @@ final class Chrome {
             container.setWillNotDraw(false);
         }
         clear(bar, 3);
+        added(root, bar);
         tabs(bar, style);
         if (Style.fontChoice(c) != 0 || style == Style.TERMINAL) letters(bar, c);
         underlap(root, container.getHeight(), style == Style.GLASS && Glass.supported());
@@ -185,6 +187,91 @@ final class Chrome {
             if (icon == null) tabs((ViewGroup) child, style);
             else mark((ViewGroup) child, icon, style);
         }
+    }
+
+    private static final WeakHashMap<View, java.lang.ref.WeakReference<Activity>> screens = new WeakHashMap<>();
+    /** Our tabs in a row of YouTube's, by that row. */
+    private static final WeakHashMap<ViewGroup, java.util.List<View>> extra = new WeakHashMap<>();
+
+    /** The plugins' tabs, after YouTube's own. */
+    private static void added(View root, ViewGroup bar) {
+        java.util.List<Plugins.Shared> wanted = Plugins.tabs;
+        if (wanted.isEmpty()) return;
+        ViewGroup first = first(bar);
+        if (first == null || !(first.getParent() instanceof android.widget.LinearLayout)) return;
+        android.widget.LinearLayout strip = (android.widget.LinearLayout) first.getParent();
+        java.util.List<View> mine = extra.get(strip);
+        if (mine == null || mine.get(0).getParent() != strip) {
+            mine = new java.util.ArrayList<>();
+            for (Plugins.Shared item : wanted.subList(0, Math.min(2, wanted.size()))) {
+                View tab = tab(root, item);
+                strip.addView(tab, new android.widget.LinearLayout.LayoutParams(
+                        (android.widget.LinearLayout.LayoutParams) first.getLayoutParams()));
+                mine.add(tab);
+            }
+            extra.put(strip, mine);
+        }
+        // written in the colour of YouTube's own captions, which turns with its theme
+        TextView theirs = caption(first);
+        if (theirs == null) return;
+        int colour = theirs.getCurrentTextColor();
+        for (View tab : mine) {
+            android.widget.LinearLayout own = (android.widget.LinearLayout) tab;
+            TextView label = (TextView) own.getChildAt(1);
+            if (label.getCurrentTextColor() != colour) {
+                label.setTextColor(colour);
+                ((ImageView) own.getChildAt(0)).setImageDrawable(new Glyph("star", colour));
+            }
+        }
+    }
+
+    private static View tab(View root, Plugins.Shared item) {
+        Context c = root.getContext();
+        float unit = c.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout tab = new android.widget.LinearLayout(c);
+        tab.setOrientation(android.widget.LinearLayout.VERTICAL);
+        tab.setGravity(android.view.Gravity.CENTER);
+        ImageView icon = new ImageView(c);
+        tab.addView(icon, (int) (24 * unit), (int) (24 * unit));
+        TextView label = new TextView(c);
+        label.setText(item.label);
+        label.setTextSize(10);
+        label.setSingleLine();
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setGravity(android.view.Gravity.CENTER);
+        label.setTextColor(0);
+        tab.addView(label, -2, -2);
+        tab.setContentDescription(item.label);
+        tab.setClickable(true);
+        tab.setOnClickListener(v -> {
+            java.lang.ref.WeakReference<Activity> screen = screens.get(root);
+            Activity activity = screen == null ? null : screen.get();
+            if (activity != null) Plugins.tab(activity, item);
+        });
+        return tab;
+    }
+
+    private static ViewGroup first(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof ViewGroup) || child.getVisibility() != View.VISIBLE) continue;
+            if (child.isClickable() && icon((ViewGroup) child) != null) return (ViewGroup) child;
+            ViewGroup found = first((ViewGroup) child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static TextView caption(View view) {
+        if (view instanceof TextView && ((TextView) view).length() > 0) return (TextView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = caption(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     /** The tabs taken out of the bar, by the settings; true while this one is. */

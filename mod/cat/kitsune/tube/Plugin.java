@@ -8,6 +8,7 @@ package cat.kitsune.tube;
 import android.app.Activity;
 import android.app.Dialog;
 import android.view.View;
+import android.widget.LinearLayout;
 
 public abstract class Plugin {
 
@@ -63,6 +64,43 @@ public abstract class Plugin {
      */
     public boolean onShare(Activity activity, int action, String text) {
         return false;
+    }
+
+    /** Once, after every plugin has had its onLoad: now the others can be written to. Since 0.9.22. */
+    public void onReady() {
+    }
+
+    /**
+     * Your own items in the menu of the mod's settings, by their names; asked once, after
+     * onReady. Each opens a page of yours. Since KitsuTube 0.9.22.
+     */
+    public String[] menuItems() {
+        return null;
+    }
+
+    /** Fill the page of your item number "item": "page" is empty and goes down. Since 0.9.22. */
+    public void onMenu(Activity activity, int item, LinearLayout page) {
+    }
+
+    /**
+     * Your own tabs in YouTube's bottom panel, by their names; asked once, after onReady.
+     * There is room for two from all plugins together. Since KitsuTube 0.9.22.
+     */
+    public String[] tabs() {
+        return null;
+    }
+
+    /** Your tab number "tab" was tapped; show a dialog or a screen of yours. Since 0.9.22. */
+    public void onTab(Activity activity, int tab) {
+    }
+
+    /**
+     * Another plugin, "from", sent this with host.send; what you return is its answer. It runs
+     * on the thread of the sender. Pass only Android's and Java's own classes (a String, a
+     * Bundle, a Map): each plugin has its own loader. Since KitsuTube 0.9.22.
+     */
+    public Object onMessage(String from, Object message) {
+        return null;
     }
 
     /** The user tapped your plugin in the settings. Return false if there is nothing to show. */
