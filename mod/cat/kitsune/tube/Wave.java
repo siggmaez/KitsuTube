@@ -11,6 +11,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import java.util.ArrayList;
 
 /**
  * The played part of the player's bar as a Material 3 wave, in the colour the user chose.
@@ -20,7 +21,6 @@ public final class Wave {
 
     private static final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
-    private static boolean told;
 
     public static void drawRect(Canvas canvas, Rect r, Paint paint) {
         if (!wave(canvas, r.left, r.top, r.right, r.bottom, paint)) canvas.drawRect(r, paint);
@@ -51,48 +51,74 @@ public final class Wave {
         if (!wave(canvas, b.left, b.top, b.right, b.bottom, null)) piece.draw(canvas);
     }
 
-    /** True when this rectangle was the played one and has been drawn as a wave. */
+    static final String[] LENGTHS = {"Редкие", "Обычные", "Частые", "Очень частые"};
+    static final String[] HEIGHTS = {"Низкая", "Обычная", "Высокая", "Очень высокая"};
+    private static final float[] LENGTH_DP = {40, 22, 14, 9};
+    private static final float[] HIGH_DP = {1.4f, 2.6f, 4.2f, 6f};
+
+    /** The played pieces seen in this pass over the bar, as left, right, middle, height. */
+    private static final ArrayList<float[]> pending = new ArrayList<>();
+    private static final Rect clip = new Rect();
+
+    static int length(Context c) {
+        return Style.prefs(c).getInt("wave_length", 1);
+    }
+
+    static int high(Context c) {
+        return Style.prefs(c).getInt("wave_high", 1);
+    }
+
+    /** True when this rectangle was the played one: it is kept, to be drawn as a wave above the rest. */
     private static boolean wave(Canvas canvas, float left, float top, float right, float bottom, Paint paint) {
         Context c = Watch.context;
-        float height = bottom - top, width = right - left;
-        seen(c, width, height, paint);
-        if (c == null || height <= 0 || width < height * 2 || !Style.prefs(c).getBoolean("wave", true)
+        float height = bottom - top;
+        if (c == null || height <= 0 || right - left < height * 2 || !Style.prefs(c).getBoolean("wave", true)
                 || !played(paint)) {
             return false;
         }
-        float dp = c.getResources().getDisplayMetrics().density;
-        float length = 22 * dp, high = 2.2f * dp, middle = (top + bottom) / 2;
-        line.setStyle(Paint.Style.STROKE);
-        line.setStrokeCap(Paint.Cap.ROUND);
-        line.setStrokeWidth(Math.max(2.5f * dp, Math.min(height, 4 * dp)));
-        line.setColor(Style.accent(c));
-        path.rewind();
-        // the phase comes from the place on the screen, so pieces of one bar (chapters) join up
-        for (float x = left; ; x = Math.min(x + 2 * dp, right)) {
-            float y = middle + high * (float) Math.sin(2 * Math.PI * x / length);
-            if (x == left) path.moveTo(x, y);
-            else path.lineTo(x, y);
-            if (x >= right) break;
+        // a gradient piece can be wider than what shows of it
+        if (canvas.getClipBounds(clip)) {
+            left = Math.max(left, clip.left);
+            right = Math.min(right, clip.right);
         }
-        canvas.drawPath(path, line);
-        if (!told) {
-            told = true;
-            android.util.Log.i("KitsuTube", "wave: drawn " + (int) width + "x" + (int) height);
-        }
+        if (right > left) pending.add(new float[] {left, right, (top + bottom) / 2, height});
         return true;
     }
 
-    private static final java.util.HashSet<String> kinds = new java.util.HashSet<>();
+    /** The knob is drawn after the bar's lines: the wave goes over the lines and under the knob. */
+    public static void drawCircle(Canvas canvas, float x, float y, float radius, Paint paint) {
+        flush(canvas);
+        canvas.drawCircle(x, y, radius, paint);
+    }
 
-    /** For "Логи": each kind of piece the bar draws, once. */
-    private static void seen(Context c, float width, float height, Paint paint) {
-        if (kinds.size() >= 30) return;
-        String kind = "h=" + (int) height + (width < height * 2 ? " short" : "") + (paint == null ? " drawable"
-                : " colour=" + Integer.toHexString(paint.getColor()) + (paint.getShader() != null ? " shader" : ""));
-        if (kinds.add(kind)) {
-            android.util.Log.i("KitsuTube", "bar: " + kind + " w=" + (int) width
-                    + " wave=" + (c != null && Style.prefs(c).getBoolean("wave", true)));
+    /** The end of the bar's drawing, for when it has no knob. */
+    public static void restore(Canvas canvas) {
+        flush(canvas);
+        canvas.restore();
+    }
+
+    private static void flush(Canvas canvas) {
+        Context c = Watch.context;
+        if (pending.isEmpty() || c == null) return;
+        float dp = c.getResources().getDisplayMetrics().density;
+        float length = LENGTH_DP[length(c)] * dp, high = HIGH_DP[high(c)] * dp;
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setColor(Style.accent(c));
+        for (float[] piece : pending) {
+            float left = piece[0], right = piece[1], middle = piece[2];
+            line.setStrokeWidth(Math.max(2.5f * dp, Math.min(piece[3], 4 * dp)));
+            path.rewind();
+            // the phase comes from the place on the screen, so pieces of one bar (chapters) join up
+            for (float x = left; ; x = Math.min(x + dp, right)) {
+                float y = middle + high * (float) Math.sin(2 * Math.PI * x / length);
+                if (x == left) path.moveTo(x, y);
+                else path.lineTo(x, y);
+                if (x >= right) break;
+            }
+            canvas.drawPath(path, line);
         }
+        pending.clear();
     }
 
     /** The played part is painted in a strong colour or a gradient; the rest is grey. */

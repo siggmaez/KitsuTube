@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
 
@@ -60,7 +60,7 @@ public final class SettingsActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
-        else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS ? LOOK : HOME);
+        else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS || where == WAVE ? LOOK : HOME);
     }
 
     @Override
@@ -113,6 +113,7 @@ public final class SettingsActivity extends Activity {
             case HIDE: hide(); break;
             case FILTER: filter(); break;
             case SUBS: subtitles(); break;
+            case WAVE: wave(); break;
             default: home();
         }
         if (where >= LOOK && where <= FONT && Skin.signature(this) != Skin.applied) {
@@ -185,9 +186,9 @@ public final class SettingsActivity extends Activity {
         group(go("tune", "Скрыть элементы", "Кнопки, стримы, посты, просмотры, лайки, описание", HIDE),
                 go("tune", "Субтитры", Subtitles.NAMES[Subtitles.choice(this)], SUBS));
         section("Плеер");
-        group(toggle("motion", "Волнистая полоска", "Просмотренное — волной, цветом вашего акцента",
-                Style.prefs(this).getBoolean("wave", true),
-                on -> Style.prefs(this).edit().putBoolean("wave", on).apply()));
+        group(go("motion", "Волнистая полоска",
+                Style.prefs(this).getBoolean("wave", true) ? "Волны: " + Wave.LENGTHS[Wave.length(this)]
+                        + " · высота: " + Wave.HEIGHTS[Wave.high(this)] : "Выключена", WAVE));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"));
@@ -427,6 +428,31 @@ public final class SettingsActivity extends Activity {
         }
         group(rows);
         restartRow();
+    }
+
+    private void wave() {
+        back("Волнистая полоска");
+        section("Плеер");
+        group(toggle("motion", "Волна", "Просмотренное — волной, цветом вашего акцента",
+                Style.prefs(this).getBoolean("wave", true),
+                on -> Style.prefs(this).edit().putBoolean("wave", on).apply()));
+        section("Сколько волн");
+        choices("wave_length", Wave.LENGTHS, Wave.length(this));
+        section("Высота");
+        choices("wave_high", Wave.HEIGHTS, Wave.high(this));
+        note("Меняется сразу: вернитесь к видео.");
+    }
+
+    private void choices(String key, String[] names, int chosen) {
+        View[] rows = new View[names.length];
+        for (int i = 0; i < rows.length; i++) {
+            final int choice = i;
+            rows[i] = option("motion", names[i], null, chosen == i, () -> {
+                Style.prefs(this).edit().putInt(key, choice).apply();
+                show(false);
+            });
+        }
+        group(rows);
     }
 
     private void filter() {

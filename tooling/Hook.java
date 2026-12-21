@@ -258,8 +258,12 @@ public final class Hook {
             if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
                     && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) continue;
             MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+            // in the bar itself, the knob and the last restore() are where the wave is put down
+            boolean after = method.getDefiningClass().equals("Ljla;")
+                    && call.getDefiningClass().equals("Landroid/graphics/Canvas;")
+                    && (call.getName().equals("drawCircle") || call.getName().equals("restore"));
             boolean gradient = call.getDefiningClass().equals("Latrv;") && call.getName().equals("draw");
-            if (!gradient && (!call.getDefiningClass().equals("Landroid/graphics/Canvas;")
+            if (!gradient && !after && (!call.getDefiningClass().equals("Landroid/graphics/Canvas;")
                     || !(call.getName().equals("drawRect") || call.getName().equals("drawRoundRect")))) continue;
             List<CharSequence> takes = new java.util.ArrayList<>();
             takes.add(gradient ? "Landroid/graphics/drawable/Drawable;" : "Landroid/graphics/Canvas;");
