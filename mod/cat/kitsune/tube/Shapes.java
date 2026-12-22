@@ -22,7 +22,14 @@ import java.util.WeakHashMap;
  */
 public final class Shapes {
 
-    static final String[] NAMES = {"Круг", "Квадрат", "Вспышка", "Треугольник"};
+    static final String[] NAMES = {"Круг", "Квадрат", "Вспышка", "Треугольник", "Печенье 4", "Печенье 9",
+            "Печенье 12", "Клевер", "Цветок", "Солнце", "Пятиугольник", "Ромб", "Арка", "Сердце", "Пилюля",
+            "Наклонный"};
+
+    /** With inward corners: before Android 13 such an outline cannot clip. */
+    private static boolean concave(int shape) {
+        return shape == 2 || shape >= 4 && shape <= 9 || shape == 13;
+    }
 
     /** Paths that were made as a circle of an avatar's size: centre and radius. */
     private static final WeakHashMap<Path, float[]> circles = new WeakHashMap<>();
@@ -98,7 +105,7 @@ public final class Shapes {
     private static void outlineOf(Context c, android.graphics.Outline outline, float[] circle) {
         int shape = shape(c);
         // before Android 13 an outline with inward corners does not clip
-        if (shape == 2 && android.os.Build.VERSION.SDK_INT < 33) shape = 1;
+        if (concave(shape) && android.os.Build.VERSION.SDK_INT < 33) shape = 1;
         synchronized (outlines) {
             make(shaped, shape, circle[0], circle[1], circle[2], Style.prefs(c).getBoolean("avatar_spin", false));
             outline.setPath(shaped);
@@ -219,9 +226,84 @@ public final class Shapes {
     }
 
     /** The shape inside the circle (x, y, r), written into "shaped". */
+    /** A point at a part of a turn from the top. */
+    private static float[] point(float x, float y, float far, double turns) {
+        double a = Math.PI * 2 * turns - Math.PI / 2;
+        return new float[] {x + (float) Math.cos(a) * far, y + (float) Math.sin(a) * far};
+    }
+
+    /** Cookies (soft waves) and, with round lobes, the clover and the flower. */
+    private static void wavy(Path path, float x, float y, float r, int lobes, float depth, boolean round) {
+        int steps = lobes * 24;
+        for (int i = 0; i < steps; i++) {
+            double a = Math.PI * 2 * i / steps;
+            double wave = round ? Math.sqrt(Math.abs(Math.cos(a * lobes / 2))) : (1 + Math.cos(a * lobes)) / 2;
+            float[] p = point(x, y, (float) (r * (1 - depth + depth * wave)), (double) i / steps);
+            if (i == 0) path.moveTo(p[0], p[1]);
+            else path.lineTo(p[0], p[1]);
+        }
+        path.close();
+    }
+
+    /** A polygon with rounded corners. */
+    private static void polygon(Path path, float[][] p, float soft) {
+        int n = p.length;
+        for (int i = 0; i < n; i++) {
+            float[] at = p[i], before = p[(i + n - 1) % n], after = p[(i + 1) % n];
+            float inX = at[0] + (before[0] - at[0]) * soft, inY = at[1] + (before[1] - at[1]) * soft;
+            if (i == 0) path.moveTo(inX, inY);
+            else path.lineTo(inX, inY);
+            path.quadTo(at[0], at[1], at[0] + (after[0] - at[0]) * soft, at[1] + (after[1] - at[1]) * soft);
+        }
+        path.close();
+    }
+
     static void make(Path shaped, int shape, float x, float y, float r, boolean spin) {
         shaped.reset();
-        if (shape == 1) {
+        if (shape == 0) {
+            shaped.addCircle(x, y, r, Path.Direction.CW);
+        } else if (shape == 4) {
+            wavy(shaped, x, y, r, 4, 0.16f, false);
+        } else if (shape == 5) {
+            wavy(shaped, x, y, r, 9, 0.11f, false);
+        } else if (shape == 6) {
+            wavy(shaped, x, y, r, 12, 0.09f, false);
+        } else if (shape == 7) {
+            wavy(shaped, x, y, r * 1.06f, 4, 0.36f, true);
+        } else if (shape == 8) {
+            wavy(shaped, x, y, r, 8, 0.22f, true);
+        } else if (shape == 9) {
+            float[][] p = new float[16][];
+            for (int i = 0; i < 16; i++) p[i] = point(x, y, i % 2 == 0 ? r * 1.04f : r * 0.84f, i / 16.0);
+            polygon(shaped, p, 0.3f);
+        } else if (shape == 10) {
+            float[][] p = new float[5][];
+            for (int i = 0; i < 5; i++) p[i] = point(x, y + r * 0.08f, r * 1.08f, i / 5.0);
+            polygon(shaped, p, 0.18f);
+        } else if (shape == 11) {
+            polygon(shaped, new float[][] {point(x, y, r * 1.1f, 0), point(x, y, r * 0.92f, 0.25),
+                    point(x, y, r * 1.1f, 0.5), point(x, y, r * 0.92f, 0.75)}, 0.2f);
+        } else if (shape == 12) {
+            float half = spin ? r * 0.76f : r * 0.94f, low = r * 0.2f;
+            shaped.addRoundRect(x - half, y - half, x + half, y + half,
+                    new float[] {half, half, half, half, low, low, low, low}, Path.Direction.CW);
+        } else if (shape == 13) {
+            shaped.moveTo(x, y - r * 0.52f);
+            shaped.cubicTo(x + r * 0.42f, y - r * 1.16f, x + r * 1.3f, y - r * 0.64f, x + r * 0.96f, y + r * 0.08f);
+            shaped.cubicTo(x + r * 0.76f, y + r * 0.48f, x + r * 0.24f, y + r * 0.82f, x, y + r * 0.98f);
+            shaped.cubicTo(x - r * 0.24f, y + r * 0.82f, x - r * 0.76f, y + r * 0.48f, x - r * 0.96f, y + r * 0.08f);
+            shaped.cubicTo(x - r * 1.3f, y - r * 0.64f, x - r * 0.42f, y - r * 1.16f, x, y - r * 0.52f);
+            shaped.close();
+        } else if (shape == 14) {
+            shaped.addRoundRect(x - r * 1.08f, y - r * 0.74f, x + r * 1.08f, y + r * 0.74f, r * 0.74f, r * 0.74f,
+                    Path.Direction.CW);
+            turn.setRotate(-45, x, y);
+            shaped.transform(turn);
+        } else if (shape == 15) {
+            float k = spin ? 0.8f : 0.96f;
+            polygon(shaped, new float[][] {{x - r * 0.72f * k, y - r * k}, {x + r * k, y - r * k},
+                    {x + r * 0.72f * k, y + r * k}, {x - r * k, y + r * k}}, 0.2f);
+        } else if (shape == 1) {
             // a turning square is smaller, so that its corners stay inside
             float half = spin ? r * 0.78f : r;
             float corner = r * 0.26f;

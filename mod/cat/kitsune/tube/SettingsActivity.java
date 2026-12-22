@@ -506,7 +506,7 @@ public final class SettingsActivity extends Activity {
         back("Форма аватарок");
         sample(Preview.AVATAR);
         section("Форма");
-        choices("avatar_shape", Shapes.NAMES, Shapes.shape(this));
+        shapes();
         section("Движение");
         group(toggle("motion", "Крутить", "Фигура медленно вращается, картинка стоит на месте",
                 Style.prefs(this).getBoolean("avatar_spin", false),
@@ -516,6 +516,25 @@ public final class SettingsActivity extends Activity {
                 }));
         note("Действует на аватарки в ленте, под видео и в комментариях. У круга вращения не видно. "
                 + "Вернитесь в ленту и пролистайте.");
+    }
+
+    private void shapes() {
+        LinearLayout row = null;
+        for (int i = 0; i < Shapes.NAMES.length; i++) {
+            final int choice = i;
+            if (i % 4 == 0) {
+                row = new LinearLayout(this);
+                column.addView(row, gap(-1, -2, i == 0 ? 4 : 8));
+            }
+            Preview tile = Preview.tile(this, i, Shapes.shape(this) == i);
+            tile.setOnClickListener(view -> {
+                Style.prefs(this).edit().putInt("avatar_shape", choice).apply();
+                show(false);
+            });
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % 4 != 0) cell.setMarginStart(Math.round(8 * getResources().getDisplayMetrics().density));
+            row.addView(tile, cell);
+        }
     }
 
     private void choices(String key, String[] names, int chosen) {

@@ -16,7 +16,10 @@ import android.view.View;
 /** A drawn sample of what the chosen setting does, at the top of its page. */
 final class Preview extends View {
 
-    static final int AVATAR = 0, WAVE = 1, CAPTIONS = 2;
+    static final int AVATAR = 0, WAVE = 1, CAPTIONS = 2, TILE = 3;
+
+    private int tile;
+    private boolean chosen;
 
     private final int what;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -29,9 +32,30 @@ final class Preview extends View {
         this.dp = context.getResources().getDisplayMetrics().density;
     }
 
+    /** One shape to pick, with its name. */
+    static Preview tile(Context context, int shape, boolean chosen) {
+        Preview view = new Preview(context, TILE);
+        view.tile = shape;
+        view.chosen = chosen;
+        view.setContentDescription(Shapes.NAMES[shape]);
+        return view;
+    }
+
+    private void tile(Canvas canvas, Context c, float w, float h, int accent) {
+        boolean night = (getResources().getConfiguration().uiMode & 48) == 32;
+        paint.setColor(chosen ? (accent & 0x00FFFFFF) | 0x33000000 : night ? 0x14FFFFFF : 0x0D000000);
+        canvas.drawRoundRect(0, 0, w, h, 20 * dp, 20 * dp, paint);
+        paint.setColor(chosen ? accent : night ? 0xFFC9C5D0 : 0xFF5F5B66);
+        Shapes.make(path, tile, w / 2, 34 * dp, 21 * dp, false);
+        canvas.drawPath(path, paint);
+        paint.setTextSize(11 * dp);
+        paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(Shapes.NAMES[tile], w / 2, h - 10 * dp, paint);
+    }
+
     @Override
     protected void onMeasure(int width, int height) {
-        setMeasuredDimension(MeasureSpec.getSize(width), Math.round((what == WAVE ? 96 : 132) * dp));
+        setMeasuredDimension(MeasureSpec.getSize(width), Math.round((what == WAVE ? 96 : what == TILE ? 84 : 132) * dp));
     }
 
     @Override
@@ -41,6 +65,10 @@ final class Preview extends View {
         int accent = Style.accent(c) | 0xFF000000;
         paint.reset();
         paint.setAntiAlias(true);
+        if (what == TILE) {
+            tile(canvas, c, w, h, accent);
+            return;
+        }
         // a dark card, like the player
         paint.setColor(0xFF17161B);
         canvas.drawRoundRect(0, 0, w, h, 24 * dp, 24 * dp, paint);
