@@ -390,7 +390,14 @@ final class Plugins {
         }
     }
 
+    private static java.lang.ref.WeakReference<Activity> front = new java.lang.ref.WeakReference<>(null);
+
+    static Activity front() {
+        return front.get();
+    }
+
     static void screen(Activity activity) {
+        front = new java.lang.ref.WeakReference<>(activity);
         each(plugin -> plugin.onScreen(activity));
     }
 

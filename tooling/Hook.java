@@ -73,6 +73,10 @@ public final class Hook {
     private static final String RESOLVER =
             "Lcom/google/android/libraries/youtube/media/player/exo2/platypus/AndroidProxySettingResolver;";
 
+    private static final String LAYER =
+            "Lcom/google/android/libraries/multiplatform/elements/paintunit/PaintUnitLayer;";
+
+    private static int layers;
     private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs;
 
     public static void main(String[] args) throws Exception {
@@ -89,13 +93,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3 || dialogs == 0) {
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3 || dialogs == 0 || layers < 5) {
             throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
                     + ", resolver " + resolvers + ", bound " + bound + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -208,6 +212,60 @@ public final class Hook {
         return call.getName().equals("show") && call.getReturnType().equals("V") && call.getParameterTypes().isEmpty()
                 && (call.getDefiningClass().equals("Landroid/app/Dialog;")
                 || call.getDefiningClass().equals("Landroid/app/AlertDialog;"));
+    }
+
+    /** The clipped layer of the newer renderer: the method that makes its outline, and its drawing. */
+    private static boolean isLayer(Method method) {
+        return method.getDefiningClass().equals(LAYER) && method.getImplementation() != null
+                && (method.getName().equals("b") && method.getParameterTypes().isEmpty()
+                || method.getName().equals("c"));
+    }
+
+    /** Its outline and clip calls go to Shapes, with the same registers. */
+    private static Method outlined(Method method) {
+        MutableMethodImplementation changed = new MutableMethodImplementation(method.getImplementation());
+        int at = 0;
+        for (Instruction instruction : method.getImplementation().getInstructions()) {
+            int here = at++;
+            Opcode code = instruction.getOpcode();
+            boolean virtual = code == Opcode.INVOKE_VIRTUAL || code == Opcode.INVOKE_VIRTUAL_RANGE;
+            if (!virtual && code != Opcode.INVOKE_STATIC && code != Opcode.INVOKE_STATIC_RANGE) continue;
+            MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+            String on = call.getDefiningClass(), name = call.getName();
+            List<String> takes = new java.util.ArrayList<>();
+            for (CharSequence type : call.getParameterTypes()) takes.add(type.toString());
+            if (virtual) takes.add(0, on);
+            String ours = null;
+            if (virtual && on.equals("Landroid/graphics/Outline;") && name.equals("setConvexPath")) {
+                ours = "setPath";
+            } else if (virtual && on.equals("Landroid/graphics/Outline;") && name.equals("setRoundRect")
+                    && takes.size() == 6) {
+                ours = "setRoundRect";
+            } else if (virtual && on.equals("Landroid/graphics/Canvas;") && name.equals("clipPath")) {
+                ours = "clipPath";
+            } else if (!virtual && takes.equals(Arrays.asList("Landroid/graphics/Outline;",
+                    "Landroid/graphics/Path;"))) {
+                ours = "setPath";
+            } else if (!virtual && takes.equals(Arrays.asList("Landroid/graphics/RenderNode;",
+                    "Landroid/graphics/Outline;"))) {
+                ours = "setOutline";
+            }
+            if (ours == null) continue;
+            ImmutableMethodReference to = new ImmutableMethodReference("Lcat/kitsune/tube/Shapes;", ours, takes,
+                    call.getReturnType());
+            if (instruction instanceof Instruction35c) {
+                Instruction35c c = (Instruction35c) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction35c(Opcode.INVOKE_STATIC,
+                        c.getRegisterCount(), c.getRegisterC(), c.getRegisterD(), c.getRegisterE(),
+                        c.getRegisterF(), c.getRegisterG(), to));
+            } else {
+                Instruction3rc r = (Instruction3rc) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                        r.getStartRegister(), r.getRegisterCount(), to));
+            }
+            layers++;
+        }
+        return with(method, changed);
     }
 
     private static boolean isModel(Method method) {
@@ -373,7 +431,7 @@ public final class Hook {
         for (ClassDef type : dex.getClasses()) {
             for (Method method : type.getMethods()) {
                 if (isModel(method) || isResolver(method) || isBinding(method) || isSystemProxy(method)
-                        || isTimeBar(method) || isCaptionStyle(method) || isAvatarImage(method)) return true;
+                        || isTimeBar(method) || isCaptionStyle(method) || isAvatarImage(method) || isLayer(method)) return true;
                 if (method.getImplementation() == null) continue;
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
@@ -520,7 +578,8 @@ public final class Hook {
                         : isSystemProxy(method) ? systemProxy(usual.rewrite(method))
                         : isTimeBar(method) ? waved(usual.rewrite(method))
                         : isCaptionStyle(method) ? restyled(usual.rewrite(method))
-                        : isAvatarImage(method) ? reshaped(usual.rewrite(method)) : usual.rewrite(method);
+                        : isAvatarImage(method) ? reshaped(usual.rewrite(method))
+                        : isLayer(method) ? outlined(usual.rewrite(method)) : usual.rewrite(method);
             }
         });
     }
