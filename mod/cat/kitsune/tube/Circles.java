@@ -3,6 +3,7 @@
  */
 package cat.kitsune.tube;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -12,7 +13,11 @@ import android.graphics.Path;
 import android.graphics.PathMeasure;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 import java.util.HashSet;
 
 /**
@@ -28,6 +33,7 @@ public final class Circles {
     // ------------------------------------------------------------------ clips
 
     public static boolean clipPath(Canvas canvas, Path path) {
+        live = canvas.isHardwareAccelerated();
         float[] c = circle(path);
         return c != null && use("clip", c[2]) ? canvas.clipPath(shape(c[0], c[1], c[2])) : canvas.clipPath(path);
     }
@@ -35,12 +41,14 @@ public final class Circles {
     // ------------------------------------------- drawing with a picture as paint
 
     public static void drawPath(Canvas canvas, Path path, Paint paint) {
+        live = canvas.isHardwareAccelerated();
         float[] c = picture(paint) ? circle(path) : null;
         if (c != null && use("path", c[2])) canvas.drawPath(shape(c[0], c[1], c[2]), paint);
         else canvas.drawPath(path, paint);
     }
 
     public static void drawCircle(Canvas canvas, float x, float y, float r, Paint paint) {
+        live = canvas.isHardwareAccelerated();
         // a picture as paint, or a mask: a circle that fills its own bitmap exactly
         boolean mask = x == r && y == r && canvas.getWidth() == Math.round(2 * r) && canvas.getHeight() == canvas.getWidth();
         if ((picture(paint) || mask) && use(mask ? "mask" : "circle", r)) canvas.drawPath(shape(x, y, r), paint);
@@ -48,6 +56,7 @@ public final class Circles {
     }
 
     public static void drawRoundRect(Canvas canvas, RectF box, float rx, float ry, Paint paint) {
+        live = canvas.isHardwareAccelerated();
         float r = box.width() / 2;
         if (picture(paint) && round(box.width(), box.height(), rx) && use("round", r)) {
             canvas.drawPath(shape(box.centerX(), box.centerY(), r), paint);
@@ -58,6 +67,7 @@ public final class Circles {
 
     public static void drawRoundRect(Canvas canvas, float left, float top, float right, float bottom, float rx,
             float ry, Paint paint) {
+        live = canvas.isHardwareAccelerated();
         float r = (right - left) / 2;
         if (picture(paint) && round(right - left, bottom - top, rx) && use("round", r)) {
             canvas.drawPath(shape(left + r, top + r, r), paint);
@@ -67,6 +77,7 @@ public final class Circles {
     }
 
     public static void drawOval(Canvas canvas, RectF box, Paint paint) {
+        live = canvas.isHardwareAccelerated();
         float r = box.width() / 2;
         if (picture(paint) && Math.abs(box.width() - box.height()) < 2 && use("oval", r)) {
             canvas.drawPath(shape(box.centerX(), box.centerY(), r), paint);
@@ -111,6 +122,7 @@ public final class Circles {
     }
 
     private static void outline(Outline outline, float x, float y, float r) {
+        live = true;
         outline.setPath(shape(x, y, r));
     }
 
@@ -156,7 +168,48 @@ public final class Circles {
 
     private static Path shape(float x, float y, float r) {
         Context c = Watch.context;
-        Shapes.make(shaped, Shapes.shape(c), x, y, r, false);
+        // a picture that is cut once and kept cannot turn, so it stays upright
+        boolean spin = live && Style.prefs(c).getBoolean("avatar_spin", false);
+        Shapes.make(shaped, Shapes.shape(c), x, y, r, spin);
+        if (spin) turn();
         return shaped;
+    }
+
+    // ---------------------------------------------------------------- turning
+
+    private static boolean live, ticking;
+    private static Handler handler;
+
+    /** While shapes turn, the views that hold pictures are drawn again for every frame. */
+    private static void turn() {
+        if (ticking) return;
+        ticking = true;
+        if (handler == null) handler = new Handler(Looper.getMainLooper());
+        handler.postDelayed(Circles::frame, 32);
+    }
+
+    private static void frame() {
+        ticking = false;
+        Context c = Watch.context;
+        if (c == null || Shapes.shape(c) == 0 || !Style.prefs(c).getBoolean("avatar_spin", false)) return;
+        Activity screen = Plugins.front();
+        boolean shown = screen != null && screen.hasWindowFocus();
+        if (shown) again(screen.getWindow().getDecorView());
+        ticking = true;
+        // nothing to turn under a screen that is not in front: look again later
+        handler.postDelayed(Circles::frame, shown ? 32 : 500);
+    }
+
+    private static void again(View view) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        int w = view.getWidth(), h = view.getHeight();
+        if (w == h && Shapes.avatar(w / 2f) || view.getClass().getSimpleName().startsWith("Rounded")) {
+            view.invalidate();
+            view.invalidateOutline();
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) again(group.getChildAt(i));
+        }
     }
 }
