@@ -60,6 +60,14 @@ public final class Wave {
     private static final ArrayList<float[]> pending = new ArrayList<>();
     private static final Rect clip = new Rect();
 
+    static float lengthPx(Context c) {
+        return LENGTH_DP[length(c)] * c.getResources().getDisplayMetrics().density;
+    }
+
+    static float highPx(Context c) {
+        return HIGH_DP[high(c)] * c.getResources().getDisplayMetrics().density;
+    }
+
     static int length(Context c) {
         return Style.prefs(c).getInt("wave_length", 1);
     }

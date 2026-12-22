@@ -16,6 +16,18 @@ public final class Subtitles {
         return Style.prefs(c).getInt("subs", 0);
     }
 
+    /** Background, window, edge colour, edge type and text colour of a style; null for the phone's. */
+    static int[] look(Context c, int choice) {
+        switch (choice) {
+            case 0: return null;
+            case 1: return new int[] {0xC0000000, 0, 0xFF000000, 0, 0xFFFFFFFF};
+            case 2: return new int[] {0, 0, 0xFF000000, 1, 0xFFFFE33B};
+            case 3: return new int[] {0, 0, 0xFF000000, 1, 0xFFFFFFFF};
+            case 4: return new int[] {0xE6FFFFFF, 0, 0xFF000000, 0, 0xFF101010};
+            default: return new int[] {0x99000000, 0, 0xFF000000, 2, Style.accent(c) | 0xFF000000};
+        }
+    }
+
     /**
      * Called when a caption style (Larkf; in 21.35.448) has been made. Its fields: a background,
      * b window, c edge colour, d edge type (1 outline, 2 shadow), e text colour.
@@ -23,14 +35,7 @@ public final class Subtitles {
     public static void styled(Object style) {
         Context c = Watch.context;
         if (c == null || choice(c) == 0) return;
-        int[] look;
-        switch (choice(c)) {
-            case 1: look = new int[] {0xC0000000, 0, 0xFF000000, 0, 0xFFFFFFFF}; break;
-            case 2: look = new int[] {0, 0, 0xFF000000, 1, 0xFFFFE33B}; break;
-            case 3: look = new int[] {0, 0, 0xFF000000, 1, 0xFFFFFFFF}; break;
-            case 4: look = new int[] {0xE6FFFFFF, 0, 0xFF000000, 0, 0xFF101010}; break;
-            default: look = new int[] {0x99000000, 0, 0xFF000000, 2, Style.accent(c) | 0xFF000000}; break;
-        }
+        int[] look = look(c, choice(c));
         try {
             String[] names = {"a", "b", "c", "d", "e"};
             for (int i = 0; i < names.length; i++) {

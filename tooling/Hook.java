@@ -76,7 +76,7 @@ public final class Hook {
     private static final String LAYER =
             "Lcom/google/android/libraries/multiplatform/elements/paintunit/PaintUnitLayer;";
 
-    private static int layers;
+    private static int layers, circles;
     private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs;
 
     public static void main(String[] args) throws Exception {
@@ -99,7 +99,7 @@ public final class Hook {
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers + ", circle calls " + circles);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -266,6 +266,76 @@ public final class Hook {
             layers++;
         }
         return with(method, changed);
+    }
+
+    /** A call that may cut something round: what Circles has in its place, or null. */
+    private static String round(Instruction instruction) {
+        if (instruction.getOpcode() != Opcode.INVOKE_VIRTUAL
+                && instruction.getOpcode() != Opcode.INVOKE_VIRTUAL_RANGE) return null;
+        MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+        String on = call.getDefiningClass(), name = call.getName();
+        StringBuilder takes = new StringBuilder();
+        for (CharSequence type : call.getParameterTypes()) takes.append(type);
+        String all = name + "(" + takes + ")";
+        if (on.equals("Landroid/graphics/Canvas;")) {
+            switch (all) {
+                case "clipPath(Landroid/graphics/Path;)":
+                case "drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)":
+                case "drawCircle(FFFLandroid/graphics/Paint;)":
+                case "drawRoundRect(Landroid/graphics/RectF;FFLandroid/graphics/Paint;)":
+                case "drawRoundRect(FFFFFFLandroid/graphics/Paint;)":
+                case "drawOval(Landroid/graphics/RectF;Landroid/graphics/Paint;)":
+                    return name;
+                default:
+                    return null;
+            }
+        }
+        if (on.equals("Landroid/graphics/Outline;")) {
+            switch (all) {
+                case "setOval(IIII)":
+                case "setOval(Landroid/graphics/Rect;)":
+                case "setRoundRect(IIIIF)":
+                case "setRoundRect(Landroid/graphics/Rect;F)":
+                case "setPath(Landroid/graphics/Path;)":
+                case "setConvexPath(Landroid/graphics/Path;)":
+                    return name;
+                default:
+                    return null;
+            }
+        }
+        return null;
+    }
+
+    /** Those calls, in any method, go to Circles with the same registers. */
+    private static Method rounded(Method method) {
+        MethodImplementation body = method.getImplementation();
+        if (body == null) return method;
+        MutableMethodImplementation changed = null;
+        int at = 0;
+        for (Instruction instruction : body.getInstructions()) {
+            int here = at++;
+            String name = round(instruction);
+            if (name == null) continue;
+            if (changed == null) changed = new MutableMethodImplementation(body);
+            MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+            List<CharSequence> takes = new java.util.ArrayList<>();
+            takes.add(call.getDefiningClass());
+            takes.addAll(call.getParameterTypes());
+            ImmutableMethodReference to = new ImmutableMethodReference("Lcat/kitsune/tube/Circles;", name, takes,
+                    call.getReturnType());
+            if (instruction instanceof Instruction35c) {
+                Instruction35c c = (Instruction35c) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction35c(Opcode.INVOKE_STATIC,
+                        c.getRegisterCount(), c.getRegisterC(), c.getRegisterD(), c.getRegisterE(),
+                        c.getRegisterF(), c.getRegisterG(), to));
+            } else {
+                Instruction3rc r = (Instruction3rc) instruction;
+                changed.replaceInstruction(here, new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE,
+                        r.getStartRegister(), r.getRegisterCount(), to));
+            }
+            circles++;
+        }
+        return changed == null ? method : with(method, changed);
     }
 
     private static boolean isModel(Method method) {
@@ -436,7 +506,8 @@ public final class Hook {
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
                             || layout(instruction) || setText(instruction)
-                            || width(instruction) || dialog(instruction)) return true;
+                            || width(instruction) || dialog(instruction)
+                            || round(instruction) != null) return true;
                 }
             }
         }
@@ -572,7 +643,7 @@ public final class Hook {
             @Override
             public Rewriter<Method> getMethodRewriter(Rewriters rewriters) {
                 Rewriter<Method> usual = super.getMethodRewriter(rewriters);
-                return method -> isModel(method) ? announce(usual.rewrite(method))
+                Rewriter<Method> special = method -> isModel(method) ? announce(usual.rewrite(method))
                         : isResolver(method) ? forceProxy(usual.rewrite(method))
                         : isBinding(method) ? unbind(usual.rewrite(method))
                         : isSystemProxy(method) ? systemProxy(usual.rewrite(method))
@@ -580,6 +651,8 @@ public final class Hook {
                         : isCaptionStyle(method) ? restyled(usual.rewrite(method))
                         : isAvatarImage(method) ? reshaped(usual.rewrite(method))
                         : isLayer(method) ? outlined(usual.rewrite(method)) : usual.rewrite(method);
+                // last, so that the hooks above find their own calls as they were
+                return method -> rounded(special.rewrite(method));
             }
         });
     }

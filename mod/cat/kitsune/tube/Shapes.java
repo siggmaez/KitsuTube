@@ -90,7 +90,7 @@ public final class Shapes {
         Context c = Watch.context;
         if (circle == null || c == null || shape(c) == 0) return canvas.clipPath(path);
         synchronized (outlines) {
-            make(shape(c), circle[0], circle[1], circle[2], Style.prefs(c).getBoolean("avatar_spin", false));
+            make(shaped, shape(c), circle[0], circle[1], circle[2], Style.prefs(c).getBoolean("avatar_spin", false));
             return canvas.clipPath(shaped);
         }
     }
@@ -100,7 +100,7 @@ public final class Shapes {
         // before Android 13 an outline with inward corners does not clip
         if (shape == 2 && android.os.Build.VERSION.SDK_INT < 33) shape = 1;
         synchronized (outlines) {
-            make(shape, circle[0], circle[1], circle[2], Style.prefs(c).getBoolean("avatar_spin", false));
+            make(shaped, shape, circle[0], circle[1], circle[2], Style.prefs(c).getBoolean("avatar_spin", false));
             outline.setPath(shaped);
         }
         if (!said) {
@@ -155,7 +155,7 @@ public final class Shapes {
         return Style.prefs(c).getInt("avatar_shape", 0);
     }
 
-    private static boolean avatar(float r) {
+    static boolean avatar(float r) {
         Context c = Watch.context;
         if (c == null) return false;
         float side = 2 * r / c.getResources().getDisplayMetrics().density;
@@ -187,7 +187,7 @@ public final class Shapes {
         Context c = Watch.context;
         if (circle == null || c == null || shape(c) == 0) return canvas.clipPath(path);
         boolean spin = Style.prefs(c).getBoolean("avatar_spin", false);
-        make(shape(c), circle[0], circle[1], circle[2], spin);
+        make(shaped, shape(c), circle[0], circle[1], circle[2], spin);
         if (spin) again(owner);
         return canvas.clipPath(shaped);
     }
@@ -198,7 +198,7 @@ public final class Shapes {
             canvas.drawCircle(x, y, r, paint);
             return;
         }
-        make(shape(c), x, y, r, Style.prefs(c).getBoolean("avatar_spin", false));
+        make(shaped, shape(c), x, y, r, Style.prefs(c).getBoolean("avatar_spin", false));
         canvas.drawPath(shaped, paint);
     }
 
@@ -219,7 +219,7 @@ public final class Shapes {
     }
 
     /** The shape inside the circle (x, y, r), written into "shaped". */
-    private static void make(int shape, float x, float y, float r, boolean spin) {
+    static void make(Path shaped, int shape, float x, float y, float r, boolean spin) {
         shaped.reset();
         if (shape == 1) {
             // a turning square is smaller, so that its corners stay inside

@@ -466,6 +466,7 @@ public final class SettingsActivity extends Activity {
 
     private void subtitles() {
         back("Субтитры");
+        sample(Preview.CAPTIONS);
         section("Стиль");
         View[] rows = new View[Subtitles.NAMES.length];
         for (int i = 0; i < rows.length; i++) {
@@ -481,10 +482,14 @@ public final class SettingsActivity extends Activity {
 
     private void wave() {
         back("Волнистая полоска");
+        sample(Preview.WAVE);
         section("Плеер");
         group(toggle("motion", "Волна", "Просмотренное — волной, цветом вашего акцента",
                 Style.prefs(this).getBoolean("wave", true),
-                on -> Style.prefs(this).edit().putBoolean("wave", on).apply()));
+                on -> {
+                    Style.prefs(this).edit().putBoolean("wave", on).apply();
+                    show(false);
+                }));
         section("Сколько волн");
         choices("wave_length", Wave.LENGTHS, Wave.length(this));
         section("Высота");
@@ -492,14 +497,23 @@ public final class SettingsActivity extends Activity {
         note("Меняется сразу: вернитесь к видео.");
     }
 
+    private void sample(int what) {
+        section("Предпросмотр");
+        column.addView(new Preview(this, what), gap(-1, -2, 4));
+    }
+
     private void avatars() {
         back("Форма аватарок");
+        sample(Preview.AVATAR);
         section("Форма");
         choices("avatar_shape", Shapes.NAMES, Shapes.shape(this));
         section("Движение");
         group(toggle("motion", "Крутить", "Фигура медленно вращается, картинка стоит на месте",
                 Style.prefs(this).getBoolean("avatar_spin", false),
-                on -> Style.prefs(this).edit().putBoolean("avatar_spin", on).apply()));
+                on -> {
+                    Style.prefs(this).edit().putBoolean("avatar_spin", on).apply();
+                    show(false);
+                }));
         note("Действует на аватарки в ленте, под видео и в комментариях. У круга вращения не видно. "
                 + "Вернитесь в ленту и пролистайте.");
     }
