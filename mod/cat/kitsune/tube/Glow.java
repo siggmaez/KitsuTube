@@ -42,7 +42,7 @@ final class Glow extends View implements Runnable {
     static final String[] SOFTNESS = {"Чёткая", "Мягкая", "Очень мягкая"};
 
     // the soft copy the light is made of, and the sharp one that carries the picture over the edge
-    private static final int WIDE = 240, HIGH = 135;
+    private static final int WIDE = 160, HIGH = 90;
     static final String[] QUALITY = {"Обычное, 30 кадров", "Высокое, 60 кадров"};
     private static final WeakHashMap<View, Glow> glows = new WeakHashMap<>();
 
@@ -50,7 +50,7 @@ final class Glow extends View implements Runnable {
     static int power(Context c) { return pick(c, "ambient_power", POWERS, 1); }
     static int size(Context c) { return pick(c, "ambient_size", SIZES, 1); }
     static int softness(Context c) { return pick(c, "ambient_soft", SOFTNESS, 1); }
-    static int quality(Context c) { return pick(c, "ambient_quality", QUALITY, 1); }
+    static int quality(Context c) { return pick(c, "ambient_quality", QUALITY, 0); }
 
     private static int pick(Context c, String key, String[] from, int fallback) {
         int value = Style.prefs(c).getInt(key, fallback);
@@ -249,7 +249,7 @@ final class Glow extends View implements Runnable {
         keep.drawBitmap(grabbed, 0, 0, blend);
         fresh = false;
         kept.getPixels(pixels, 0, WIDE, 0, 0, WIDE, HIGH);
-        int radius = (mode == 1 ? new int[] {12, 22, 36} : new int[] {3, 6, 13})[softness];
+        int radius = (mode == 1 ? new int[] {8, 15, 24} : new int[] {2, 4, 9})[softness];
         for (int pass = 0; pass < 2; pass++) {
             smear(pixels, spare, WIDE, HIGH, 1, WIDE, radius);
             smear(spare, pixels, HIGH, WIDE, WIDE, 1, radius);

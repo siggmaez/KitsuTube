@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,7 +29,7 @@ import java.util.HashSet;
 public final class Circles {
 
     private static final Path shaped = new Path();
-    private static final HashSet<String> told = new HashSet<>();
+    private static final HashSet<String> told = new HashSet<>(), seen = new HashSet<>();
 
     // ------------------------------------------------------------------ clips
 
@@ -150,7 +151,7 @@ public final class Circles {
     private static boolean use(String kind, float r) {
         Context c = Watch.context;
         if (c == null || !Shapes.avatar(r)) return false;
-        if (told.size() < 30) {
+        if (told.size() < 30 && seen.size() < 40 && seen.add(kind + (int) r)) {
             StackTraceElement[] stack = new Throwable().getStackTrace();
             for (StackTraceElement at : stack) {
                 if (at.getClassName().startsWith("cat.kitsune.")) continue;
@@ -194,22 +195,34 @@ public final class Circles {
         if (c == null || Shapes.shape(c) == 0 || !Style.prefs(c).getBoolean("avatar_spin", false)) return;
         Activity screen = Plugins.front();
         boolean shown = screen != null && screen.hasWindowFocus();
-        if (shown) again(screen.getWindow().getDecorView());
+        if (shown) {
+            long now = SystemClock.uptimeMillis();
+            if (now - looked > 700) {
+                looked = now;
+                pictures.clear();
+                find(screen.getWindow().getDecorView(), pictures);
+            }
+            for (View view : pictures) {
+                if (!view.isShown()) continue;
+                view.invalidate();
+                view.invalidateOutline();
+            }
+        }
         ticking = true;
         // nothing to turn under a screen that is not in front: look again later
-        handler.postDelayed(Circles::frame, shown ? 32 : 500);
+        handler.postDelayed(Circles::frame, shown && !pictures.isEmpty() ? 50 : 500);
     }
 
-    private static void again(View view) {
+    private static final java.util.ArrayList<View> pictures = new java.util.ArrayList<>();
+    private static long looked;
+
+    private static void find(View view, java.util.ArrayList<View> into) {
         if (view.getVisibility() != View.VISIBLE) return;
         int w = view.getWidth(), h = view.getHeight();
-        if (w == h && Shapes.avatar(w / 2f) || view.getClass().getSimpleName().startsWith("Rounded")) {
-            view.invalidate();
-            view.invalidateOutline();
-        }
+        if (w == h && Shapes.avatar(w / 2f)) into.add(view);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) again(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) find(group.getChildAt(i), into);
         }
     }
 }

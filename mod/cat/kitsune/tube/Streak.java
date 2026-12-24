@@ -33,7 +33,7 @@ final class Streak implements ViewTreeObserver.OnPreDrawListener {
     private static final class Seen {
         WeakReference<View> child = new WeakReference<>(null);
         int x, y;
-        float across, down;
+        float across, down, setAcross, setDown;
     }
 
     private final WeakReference<View> root;
@@ -54,7 +54,7 @@ final class Streak implements ViewTreeObserver.OnPreDrawListener {
             return true;
         }
         long now = android.os.SystemClock.uptimeMillis();
-        if (now - looked > 600) {
+        if (now - looked > 1500) {
             looked = now;
             List<View> found = new ArrayList<>();
             find(top, found);
@@ -100,6 +100,13 @@ final class Streak implements ViewTreeObserver.OnPreDrawListener {
         seen.across = ease(seen.across, Math.abs(dx), density, gain, keep);
         seen.down = ease(seen.down, Math.abs(dy), density, gain, keep);
         if (seen.across > 0 || seen.down > 0) {
+            // a new effect costs a pass of its own: kept while the radius is nearly the same
+            if (was && Math.abs(seen.across - seen.setAcross) < 2 && Math.abs(seen.down - seen.setDown) < 2) {
+                list.postInvalidateOnAnimation();
+                return;
+            }
+            seen.setAcross = seen.across;
+            seen.setDown = seen.down;
             list.setRenderEffect(RenderEffect.createBlurEffect(Math.max(0.01f, seen.across),
                     Math.max(0.01f, seen.down), Shader.TileMode.CLAMP));
             // one more frame, to fade after the movement stops

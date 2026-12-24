@@ -109,6 +109,7 @@ final class Snow extends View {
             paint.setAlpha((int) (90 + 40 * f[2]));
             canvas.drawCircle(x, y, f[2] * unit, paint);
         }
-        postInvalidateOnAnimation();
+        // thirty times a second is enough for snow, and leaves the screen free to scroll
+        postInvalidateDelayed(33);
     }
 }
