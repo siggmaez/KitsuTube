@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29;
     private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
@@ -105,6 +105,7 @@ public final class SettingsActivity extends Activity {
             case TOGETHER: together(); break;
             case AMBIENT: ambient(); break;
             case MOTION: motionBlur(); break;
+            case TYPING: typing(); break;
             case BADGES: badges(); break;
             case ADMIN: admin(); break;
             case NET: net(); break;
@@ -222,9 +223,8 @@ public final class SettingsActivity extends Activity {
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"),
-                toggle("tune", "Анимация набора текста", "Буквы всплывают, пока вы печатаете в поиске и комментариях",
-                        Style.prefs(this).getBoolean("typing", true),
-                        on -> Style.prefs(this).edit().putBoolean("typing", on).apply()));
+                go("tune", "Анимация набора текста", Typing.on(this) ? Typing.STYLES[Typing.style(this)] : "Выключена",
+                        TYPING));
     }
 
     private void design() {
@@ -854,6 +854,32 @@ public final class SettingsActivity extends Activity {
                 + "значков с сервера KitsuTube и ничего о вас не отправляет.");
     }
 
+    private void typing() {
+        back("Набор текста");
+        section("Попробуйте");
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setHint("Напечатайте что-нибудь");
+        field.setTextColor(Style.ink(this));
+        field.setHintTextColor(Style.ink(this) & 0x00FFFFFF | 0x80000000);
+        field.setTextSize(22);
+        field.setSingleLine(true);
+        column.addView(field, gap(-1, -2, 4));
+        Typing.attach(getWindow().getDecorView());
+        group(toggle("tune", "Анимация", "В поиске, комментариях и других полях", Typing.on(this), on -> {
+            Style.prefs(this).edit().putBoolean("typing", on).apply();
+            show(false);
+        }));
+        if (!Typing.on(this)) return;
+        section("Как появляются буквы");
+        choices("typing_style", Typing.STYLES, Typing.style(this));
+        slider("Длительность", "typing_time", Typing.time(this), 80, 800, " мс");
+        if (Typing.style(this) != 2) {
+            slider("Размах", "typing_height", Typing.height(this), 10, 150, "%");
+        }
+        group(toggle("palette", "Цветная вспышка", "Буква появляется цветом акцента", Typing.tinted(this),
+                on -> Style.prefs(this).edit().putBoolean("typing_colour", on).apply()));
+    }
+
     private void motionBlur() {
         back("Motion blur");
         section("Видео");
@@ -863,27 +889,27 @@ public final class SettingsActivity extends Activity {
                     show(false);
                 }));
         if (Motion.on(this)) {
-            slider("Сила", "motion_strength", Motion.strength(this), 10, 80);
-            slider("Длина шлейфа", "motion_trail", Motion.trail(this), 0, 100);
+            slider("Сила", "motion_strength", Motion.strength(this), 10, 80, "%");
+            slider("Длина шлейфа", "motion_trail", Motion.trail(this), 0, 100, "%");
             choices("Качество", "motion_quality", Motion.quality(this), Motion.QUALITY);
         }
         note("Работает на странице видео. Расходует батарею; если видео начало тормозить, выберите 480p. "
                 + "На паузе картинка остаётся чёткой. Вернитесь к видео, чтобы увидеть изменения.");
     }
 
-    private void slider(String name, String key, int value, int from, int to) {
+    private void slider(String name, String key, int value, int from, int to, String unit) {
         section(name);
         android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(to - from);
         bar.setProgress(value - from);
         android.widget.TextView at = new android.widget.TextView(this);
-        at.setText(value + "%");
+        at.setText(value + unit);
         at.setTextColor(Style.ink(this));
         at.setGravity(android.view.Gravity.CENTER);
         bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(android.widget.SeekBar seek, int progress, boolean user) {
-                at.setText(from + progress + "%");
+                at.setText(from + progress + unit);
                 Style.prefs(SettingsActivity.this).edit().putInt(key, from + progress).apply();
             }
 
