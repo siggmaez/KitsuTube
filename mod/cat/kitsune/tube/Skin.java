@@ -303,7 +303,7 @@ public final class Skin {
             case Style.ACRYLIC: return 0.4f;
             case Style.TERMINAL: return 0f;
             case Style.DOTS: return 0.7f;
-            default: return 1f;
+            default: return 1.2f;
         }
     }
 

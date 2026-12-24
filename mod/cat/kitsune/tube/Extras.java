@@ -161,6 +161,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
         if (locked && hasPin(activity)) {
             activity.startActivity(new Intent(activity, LockActivity.class));
         }
+        Streak.attach(activity.getWindow().getDecorView());
         if (activity.getClass().getName().startsWith("cat.kitsune.")) return;
         Chrome.attach(activity);
         Glow.attach(activity);

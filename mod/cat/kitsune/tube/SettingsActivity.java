@@ -183,7 +183,7 @@ public final class SettingsActivity extends Activity {
                 go("link", "Регион и доступ", Net.REGIONS[Net.region(this)] + " · " + Net.ROUTES[Net.route(this)], NET),
                 go("tune", "Плагины", "Установить и настроить", PLUGINS),
                 go("contrast", "Амбиент-свет", Glow.MODES[Glow.mode(this)], AMBIENT),
-                go("motion", "Motion blur", Motion.on(this) ? "Включён" : "Выключен", MOTION),
+                go("motion", "Motion blur", Streak.on(this) ? "Включён" : "Выключен", MOTION),
                 go("star", "Значки", "Создатель, друзья, саппортеры, тестеры", BADGES),
                 go("lock", "Приватность", "Код на вход, чистые ссылки", PRIVACY),
                 go("star", "Фишки и комфорт", "Кот, защита экрана, точки", FUN),
@@ -588,7 +588,7 @@ public final class SettingsActivity extends Activity {
             box.setText(words);
             box.setHint("#shorts\n#реклама\nслово");
             box.setMinLines(4);
-            new android.app.AlertDialog.Builder(this).setTitle("По одному на строке")
+            new Sheet(this).setTitle("По одному на строке")
                     .setView(box)
                     .setPositiveButton("Сохранить", (d, w) -> {
                         Filter.set(this, Filter.age(this), box.getText().toString().trim());
@@ -637,7 +637,7 @@ public final class SettingsActivity extends Activity {
         box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (secret
                 ? android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 : android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | android.text.InputType.TYPE_TEXT_VARIATION_URI));
-        new android.app.AlertDialog.Builder(this).setTitle(title).setView(box)
+        new Sheet(this).setTitle(title).setView(box)
                 .setPositiveButton("Готово", (d, w) -> then.take(box.getText().toString()))
                 .setNegativeButton("Отмена", null).show();
     }
@@ -806,7 +806,7 @@ public final class SettingsActivity extends Activity {
                 picture.setLayoutParams(new LinearLayout.LayoutParams(px(36), px(36)));
                 all[i] = row("star", "@" + handle,
                         Badges.TITLES[index] + (name.isEmpty() ? "" : " · " + name), picture,
-                        () -> new android.app.AlertDialog.Builder(this).setTitle("Забрать значок у @" + handle + "?")
+                        () -> new Sheet(this).setTitle("Забрать значок у @" + handle + "?")
                                 .setPositiveButton("Забрать", (d, w) -> {
                                     try {
                                         adminCall("revoke", new org.json.JSONObject().put("handle", handle), key,
@@ -882,10 +882,22 @@ public final class SettingsActivity extends Activity {
 
     private void motionBlur() {
         back("Motion blur");
-        section("Видео");
-        group(toggle("motion", "Motion blur", "Прошлые кадры оставляют за движением мягкий шлейф",
-                Motion.on(this), on -> {
+        Streak.attach(getWindow().getDecorView());
+        section("Интерфейс");
+        group(toggle("motion", "Размытие в движении", "Списки плавно размываются, пока листаются",
+                Streak.on(this), on -> {
                     Style.prefs(this).edit().putBoolean("motion_blur", on).apply();
+                    show(false);
+                }));
+        if (Streak.on(this)) {
+            slider("Сила", "blur_strength", Streak.strength(this), 10, 150, "%");
+            slider("Плавность затухания", "blur_trail", Streak.trail(this), 0, 100, "%");
+            note("Полистайте эту страницу, чтобы увидеть.");
+        }
+        section("Видео");
+        group(toggle("motion", "Шлейф у видео", "Прошлые кадры оставляют за движением мягкий след",
+                Motion.on(this), on -> {
+                    Style.prefs(this).edit().putBoolean("video_blur", on).apply();
                     show(false);
                 }));
         if (Motion.on(this)) {
@@ -893,28 +905,19 @@ public final class SettingsActivity extends Activity {
             slider("Длина шлейфа", "motion_trail", Motion.trail(this), 0, 100, "%");
             choices("Качество", "motion_quality", Motion.quality(this), Motion.QUALITY);
         }
-        note("Работает на странице видео. Расходует батарею; если видео начало тормозить, выберите 480p. "
+        note("Шлейф работает на странице видео. Расходует батарею; если видео начало тормозить, выберите 480p. "
                 + "На паузе картинка остаётся чёткой. Вернитесь к видео, чтобы увидеть изменения.");
     }
 
     private void slider(String name, String key, int value, int from, int to, String unit) {
         section(name);
-        android.widget.SeekBar bar = new android.widget.SeekBar(this);
-        bar.setMax(to - from);
-        bar.setProgress(value - from);
         android.widget.TextView at = new android.widget.TextView(this);
         at.setText(value + unit);
         at.setTextColor(Style.ink(this));
         at.setGravity(android.view.Gravity.CENTER);
-        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(android.widget.SeekBar seek, int progress, boolean user) {
-                at.setText(from + progress + unit);
-                Style.prefs(SettingsActivity.this).edit().putInt(key, from + progress).apply();
-            }
-
-            @Override public void onStartTrackingTouch(android.widget.SeekBar seek) {}
-            @Override public void onStopTrackingTouch(android.widget.SeekBar seek) {}
+        Slide bar = new Slide(this, value, from, to, next -> {
+            at.setText(next + unit);
+            Style.prefs(this).edit().putInt(key, next).apply();
         });
         column.addView(at, gap(-1, -2, 4));
         column.addView(bar, gap(-1, -2, 4));
@@ -1098,7 +1101,7 @@ public final class SettingsActivity extends Activity {
             String report = "KitsuTube " + VERSION + "\n" + environment() + "\n" + Dpi.check();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                new android.app.AlertDialog.Builder(this).setTitle("Проверка доступа").setMessage(report)
+                new Sheet(this).setTitle("Проверка доступа").setMessage(report)
                         .setPositiveButton("Скопировать", (d, w) -> copy(report))
                         .setNegativeButton("Закрыть", null).show();
             });
@@ -1119,7 +1122,7 @@ public final class SettingsActivity extends Activity {
     /** Region and route are read when the app starts. */
     private void again() {
         show(false);
-        new android.app.AlertDialog.Builder(this).setTitle("Перезапустить YouTube?")
+        new Sheet(this).setTitle("Перезапустить YouTube?")
                 .setMessage("Изменение заработает после перезапуска.")
                 .setPositiveButton("Перезапустить", (d, w) -> restart())
                 .setNegativeButton("Позже", null).show();
@@ -1156,7 +1159,7 @@ public final class SettingsActivity extends Activity {
                                     : "У плагина нет настроек", Toast.LENGTH_SHORT).show();
                         }
                     }),
-                    row("back", "Удалить", null, null, () -> new android.app.AlertDialog.Builder(this)
+                    row("back", "Удалить", null, null, () -> new Sheet(this)
                             .setTitle("Удалить «" + info.name + "»?").setMessage("Файл и настройки плагина сотрутся.")
                             .setPositiveButton("Удалить", (d, w) -> {
                                 Plugins.remove(this, info.id);
@@ -1172,7 +1175,7 @@ public final class SettingsActivity extends Activity {
         try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
             byte[] file = Plugins.all(in);
             Plugins.Info info = Plugins.read(file);
-            new android.app.AlertDialog.Builder(this)
+            new Sheet(this)
                     .setTitle("Установить «" + info.name + "»?")
                     .setMessage("Версия " + info.version + ", автор: " + info.author + "\n\n" + info.about
                             + "\n\nПлагин получит тот же доступ, что и приложение, включая ваш аккаунт. "
@@ -1224,7 +1227,7 @@ public final class SettingsActivity extends Activity {
         box.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        new android.app.AlertDialog.Builder(this).setTitle(title).setView(box)
+        new Sheet(this).setTitle(title).setView(box)
                 .setPositiveButton("Готово", (d, w) -> then.take(box.getText().toString()))
                 .setNegativeButton("Отмена", null).show();
     }
@@ -1266,7 +1269,7 @@ public final class SettingsActivity extends Activity {
         new Thread(() -> {
             try {
                 String code = Cloud.call("POST", "/settings", switches(), null).getString("code");
-                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Код: " + code)
+                runOnUiThread(() -> new Sheet(this).setTitle("Код: " + code)
                         .setMessage("Введите его на другом телефоне в течение 7 дней.")
                         .setPositiveButton("Скопировать", (d, w) -> copy(code))
                         .setNegativeButton("Закрыть", null).show());
@@ -1317,7 +1320,7 @@ public final class SettingsActivity extends Activity {
         android.widget.EditText code = new android.widget.EditText(this);
         code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new android.app.AlertDialog.Builder(this).setTitle("Новый код: от 4 до 8 цифр").setView(code)
+        new Sheet(this).setTitle("Новый код: от 4 до 8 цифр").setView(code)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     String typed = code.getText().toString();
                     if (typed.length() < 4 || typed.length() > 8) {

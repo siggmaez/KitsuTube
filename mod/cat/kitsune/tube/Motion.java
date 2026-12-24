@@ -29,7 +29,7 @@ final class Motion extends Drawable implements Runnable {
     static final String[] QUALITY = {"480p", "720p", "1080p"};
     private static final int[][] SIZE = {{854, 480}, {1280, 720}, {1920, 1080}};
 
-    static boolean on(Context c) { return Style.prefs(c).getBoolean("motion_blur", false); }
+    static boolean on(Context c) { return Style.prefs(c).getBoolean("video_blur", false); }
     /** How much of the old frames shows, in percent. */
     static int strength(Context c) { return Style.prefs(c).getInt("motion_strength", 45); }
     /** How long the trail lives, in percent. */
@@ -131,6 +131,9 @@ final class Motion extends Drawable implements Runnable {
     }
 
     private void take() {
+        // the copy arrives later: by then the video may be gone
+        View video = picture;
+        if (video == null || host == null) return;
         shrink.drawBitmap(frame, null, new Rect(0, 0, 64, 36), paint);
         small.getPixels(sample, 0, 64, 0, 0, 64, 36);
         int now = Arrays.hashCode(sample);
@@ -151,9 +154,9 @@ final class Motion extends Drawable implements Runnable {
         keep.drawBitmap(frame, 0, 0, add);
         fresh = false;
         shown = true;
-        int left = Math.round(picture.getX()), top = Math.round(picture.getY());
-        setBounds(left, top, left + Math.round(picture.getWidth() * picture.getScaleX()),
-                top + Math.round(picture.getHeight() * picture.getScaleY()));
+        int left = Math.round(video.getX()), top = Math.round(video.getY());
+        setBounds(left, top, left + Math.round(video.getWidth() * video.getScaleX()),
+                top + Math.round(video.getHeight() * video.getScaleY()));
         invalidateSelf();
         if (host != null) host.invalidate();
     }
