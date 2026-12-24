@@ -3,7 +3,7 @@
 // position, a settings slot holds the mod's own switches, a badge is a channel
 // handle with the kind of badge it was given. No accounts, no addresses.
 
-const KINDS = ["creator", "friend", "supporter", "tester"];
+const KINDS = ["creator", "friend", "supporter", "tester", "helper"];
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUESTS = 3; // with the host, four
@@ -114,11 +114,23 @@ async function admin(request, env, url) {
     return json({ open: total === 0, admin: found > 0 });
   }
   const given = request.headers.get("x-admin") || "";
-  if (!env.ADMIN_KEY || !(await same(given, env.ADMIN_KEY))) {
-    await new Promise((done) => setTimeout(done, 800)); // a wrong guess costs time
-    return no(401, "неверный ключ");
-  }
   const db = env.DB;
+  if (!env.ADMIN_KEY || !(await same(given, env.ADMIN_KEY))) {
+    // a second, shorter password may give and take badges, and nothing else; guessing it is cut off
+    let allowed = false;
+    if (env.BADGE_KEY && (what === "grant" || what === "revoke")) {
+      const since = Date.now() - 15 * 60 * 1000;
+      await db.prepare("DELETE FROM tries WHERE at < ?").bind(since).run();
+      const tried = (await db.prepare("SELECT COUNT(*) AS n FROM tries").first()).n;
+      if (tried >= 10) return no(429, "слишком много неверных паролей, подождите 15 минут");
+      allowed = await same(given, env.BADGE_KEY);
+      if (!allowed) await db.prepare("INSERT INTO tries (at) VALUES (?)").bind(Date.now()).run();
+    }
+    if (!allowed) {
+      await new Promise((done) => setTimeout(done, 800)); // a wrong guess costs time
+      return no(401, "неверный ключ");
+    }
+  }
   const value = (await body(request)) || {};
 
   if (what === "list") {

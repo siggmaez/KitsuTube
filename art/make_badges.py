@@ -12,7 +12,7 @@ SCALE = 4   # drawn large, then reduced, for smooth edges
 
 def shape():
     """The icon's scalloped play button: its mask, and the triangle cut out of it."""
-    art = Image.open(os.path.join(HERE, "foreground.png")).convert("RGBA")
+    art = Image.open(os.path.join(HERE, "badge_shape.png")).convert("RGBA")
     solid = art.getchannel("A").point(lambda a: 255 if a > 128 else 0)
     box = solid.getbbox()
     solid = solid.crop(box)
@@ -79,10 +79,11 @@ if __name__ == "__main__":
         "friend": badge((229, 57, 53, 255), False, False),
         "supporter": badge((142, 68, 240, 255), False, False),
         "tester": badge((30, 170, 90, 255), False, False),
+        "helper": badge((255, 138, 0, 255), False, False),
     }
     for name, image in out.items():
         image.save(os.path.join(HERE, "badge_%s.png" % name), optimize=True)
-    sheet = Image.new("RGB", (SIZE * 4 + 100, SIZE + 40), (24, 26, 30))
+    sheet = Image.new("RGB", (SIZE * 5 + 120, SIZE + 40), (24, 26, 30))
     for i, image in enumerate(out.values()):
         sheet.paste(image, (20 + i * (SIZE + 20), 20), image)
     sheet.save(os.path.join(HERE, "badges_preview.png"))

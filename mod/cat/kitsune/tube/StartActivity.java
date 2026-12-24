@@ -24,7 +24,7 @@ import java.io.OutputStream;
  * Runs in a process of its own, so that nothing in YouTube's start-up can end it
  * while MicroG is still missing. The MicroG apk travels inside KitsuTube.
  */
-public final class StartActivity extends Activity {
+public class StartActivity extends Activity {
 
     private static final String MICROG = "app.revanced.android.gms";
     private static final String ASSET = "kitsutube/microg.apk";

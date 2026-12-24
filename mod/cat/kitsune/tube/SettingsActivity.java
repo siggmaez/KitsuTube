@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30;
     private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
@@ -106,6 +106,7 @@ public final class SettingsActivity extends Activity {
             case AMBIENT: ambient(); break;
             case MOTION: motionBlur(); break;
             case TYPING: typing(); break;
+            case ICONS: icons(); break;
             case BADGES: badges(); break;
             case ADMIN: admin(); break;
             case NET: net(); break;
@@ -220,6 +221,8 @@ public final class SettingsActivity extends Activity {
         section("Аватарки");
         group(go("palette", "Форма аватарок", Shapes.NAMES[Shapes.shape(this)]
                 + (Style.prefs(this).getBoolean("avatar_spin", false) ? " · крутятся" : ""), AVATARS));
+        section("Иконки");
+        group(go("palette", "Иконка приложения", Icons.NAMES[Icons.chosen(this)], ICONS));
         section("Снег");
         group(toggle("motion", "Падающий снег", "По всему интерфейсу, кроме видео на весь экран", Snow.on(this),
                 on -> {
@@ -863,6 +866,26 @@ public final class SettingsActivity extends Activity {
         group(kinds);
         note("Значки выдаёт создатель по юзернейму канала (@имя). Приложение раз в полчаса берёт общий список "
                 + "значков с сервера KitsuTube и ничего о вас не отправляет.");
+    }
+
+    private void icons() {
+        back("Иконки");
+        section("Иконка на рабочем столе");
+        View[] rows = new View[Icons.NAMES.length];
+        int chosen = Icons.chosen(this);
+        for (int i = 0; i < rows.length; i++) {
+            final int choice = i;
+            ImageView picture = new ImageView(this);
+            picture.setImageBitmap(Icons.picture(this, i, px(56)));
+            rows[i] = row(chosen == i ? "check" : "star", Icons.NAMES[i], chosen == i ? "Выбрана" : null, picture,
+                    () -> {
+                        Icons.choose(this, choice);
+                        show(false);
+                    });
+        }
+        group(rows);
+        note("Значок на рабочем столе сменится через несколько секунд. Если ярлык пропал, "
+                + "добавьте его заново из списка приложений.");
     }
 
     private void typing() {

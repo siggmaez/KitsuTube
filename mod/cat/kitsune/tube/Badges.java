@@ -28,10 +28,11 @@ import java.util.Map;
 
 public final class Badges {
 
-    static final String[] KINDS = {"creator", "friend", "supporter", "tester"};
-    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер", "Тестер"};
+    static final String[] KINDS = {"creator", "friend", "supporter", "tester", "helper"};
+    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер", "Тестер", "Помог с разработкой"};
     static final String[] ABOUT = {"Тот, кто сделал KitsuTube. Иконка с короной",
-            "Красная иконка", "Фиолетовая иконка", "Зелёная иконка: проверяет новые версии"};
+            "Красная иконка", "Фиолетовая иконка", "Зелёная иконка: проверяет новые версии",
+            "Оранжевая иконка: помогал делать мод"};
 
     private static final long EVERY = 30L * 60 * 1000;
     private static final String SERVER = "https://kitsutube.sonic-nurali.workers.dev";
