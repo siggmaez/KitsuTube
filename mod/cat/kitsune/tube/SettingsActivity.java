@@ -220,6 +220,17 @@ public final class SettingsActivity extends Activity {
         section("Аватарки");
         group(go("palette", "Форма аватарок", Shapes.NAMES[Shapes.shape(this)]
                 + (Style.prefs(this).getBoolean("avatar_spin", false) ? " · крутятся" : ""), AVATARS));
+        section("Снег");
+        group(toggle("motion", "Падающий снег", "По всему интерфейсу, кроме видео на весь экран", Snow.on(this),
+                on -> {
+                    Style.prefs(this).edit().putBoolean("snow", on).apply();
+                    Snow.attach(getWindow().getDecorView(), true);
+                    show(false);
+                }));
+        if (Snow.on(this)) {
+            slider("Сколько снега", "snow_amount", Snow.amount(this), 20, 250, "");
+            slider("Скорость", "snow_speed", Snow.speed(this), 30, 250, "%");
+        }
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"),

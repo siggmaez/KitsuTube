@@ -13,6 +13,7 @@ public final class Ui {
         if (dialog.getWindow() != null) {
             Typing.attach(dialog.getWindow().getDecorView());
             Streak.attach(dialog.getWindow().getDecorView());
+            Snow.attach(dialog.getWindow().getDecorView(), false);
         }
         Plugins.dialog(dialog);
     }
