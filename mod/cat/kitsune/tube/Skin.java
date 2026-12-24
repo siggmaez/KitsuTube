@@ -228,9 +228,17 @@ public final class Skin {
                 t.text = c.getColor(dark ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900);
                 t.faint = c.getColor(dark ? android.R.color.system_neutral2_200 : android.R.color.system_neutral2_600);
         }
+        boolean black = dark && Style.amoled(c);
+        if (black) {
+            t.page = 0xFF000000;
+            t.raised = 0xFF0C0C0C;
+            t.chip = 0xFF1C1C1C;
+            t.text = 0xFFF2F2F2;
+            t.faint = 0xFFA6A6A6;
+        }
         t.accent = Style.accent(c, style);
         // a chosen accent also tints what would otherwise be the style's grey
-        if (Style.accentChoice(c) != 0) t.chip = Style.mix(t.chip, t.accent, 0.16f);
+        if (Style.accentChoice(c) != 0 && !black) t.chip = Style.mix(t.chip, t.accent, 0.16f);
         return t;
     }
 

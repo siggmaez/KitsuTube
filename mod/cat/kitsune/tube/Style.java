@@ -228,7 +228,8 @@ final class Style {
             else if (style == ACRYLIC) fill = night ? 0x24FFFFFF : 0x99FFFFFF;
             else if (style == TERMINAL) fill = night ? 0xFF0B100B : 0xFFFFFFFF;
             else if (style == DOTS) fill = night ? 0xFF151515 : 0xFFFFFFFF;
-            else fill = context.getColor(night ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_10);
+            else fill = night && amoled(context) ? 0xFF0E0E0E
+                    : context.getColor(night ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_10);
             if (on && style == MATERIAL) fill = container(context);
             paint.setColor(fill);
             canvas.drawPath(shape, paint);

@@ -30,7 +30,7 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28;
     private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
@@ -104,6 +104,7 @@ public final class SettingsActivity extends Activity {
             case SERVICE: service(); break;
             case TOGETHER: together(); break;
             case AMBIENT: ambient(); break;
+            case MOTION: motionBlur(); break;
             case BADGES: badges(); break;
             case ADMIN: admin(); break;
             case NET: net(); break;
@@ -181,6 +182,7 @@ public final class SettingsActivity extends Activity {
                 go("link", "Регион и доступ", Net.REGIONS[Net.region(this)] + " · " + Net.ROUTES[Net.route(this)], NET),
                 go("tune", "Плагины", "Установить и настроить", PLUGINS),
                 go("contrast", "Амбиент-свет", Glow.MODES[Glow.mode(this)], AMBIENT),
+                go("motion", "Motion blur", Motion.on(this) ? "Включён" : "Выключен", MOTION),
                 go("star", "Значки", "Создатель, друзья, саппортеры, тестеры", BADGES),
                 go("lock", "Приватность", "Код на вход, чистые ссылки", PRIVACY),
                 go("star", "Фишки и комфорт", "Кот, защита экрана, точки", FUN),
@@ -219,7 +221,10 @@ public final class SettingsActivity extends Activity {
                 + (Style.prefs(this).getBoolean("avatar_spin", false) ? " · крутятся" : ""), AVATARS));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
-                flag("motion", "Анимации", "Появление разделов в настройках", "motion"));
+                flag("motion", "Анимации", "Появление разделов в настройках", "motion"),
+                toggle("tune", "Анимация набора текста", "Буквы всплывают, пока вы печатаете в поиске и комментариях",
+                        Style.prefs(this).getBoolean("typing", true),
+                        on -> Style.prefs(this).edit().putBoolean("typing", on).apply()));
     }
 
     private void design() {
@@ -243,7 +248,7 @@ public final class SettingsActivity extends Activity {
             });
         }
         group(rows);
-        group(flag("contrast", "AMOLED", "Чистый чёрный вместо тёмно-серого", "amoled"));
+        group(flag("contrast", "Чёрная тема (AMOLED)", "Настоящий чёрный без синевы, в тёмной теме", "amoled"));
         note("Тема действует на весь YouTube. Если в самом YouTube выбрана своя тема, поставьте там «Как на устройстве».");
 
         section("Готовые темы");
@@ -404,7 +409,7 @@ public final class SettingsActivity extends Activity {
         note("При включении приложение спрашивает у sponsor.ajay.app вставки для видео: уходят только 4 знака "
                 + "хеша его номера. Реклама самого YouTube выключается в разделе Premium.");
         section("Нижняя панель");
-        group(flag("tune", "Убрать Shorts", null, "hide_shorts"),
+        group(shortsGone(), flag("tune", "Кнопка Shorts", null, "hide_shorts"),
                 flag("tune", "Убрать «Подписки»", null, "hide_subs"),
                 flag("tune", "Убрать «Создать»", null, "hide_create"));
     }
@@ -420,6 +425,21 @@ public final class SettingsActivity extends Activity {
             for (String key : keys) edit.putBoolean("morphe_" + key, on);
             edit.apply();
         });
+    }
+
+    /** Every place Shorts are offered in, by one switch. */
+    private View shortsGone() {
+        return toggle("tune", "Убрать Shorts совсем", "Кнопка внизу, полки в ленте, поиске и подписках",
+                Style.prefs(this).getBoolean("no_shorts", false), on -> {
+                    Style.prefs(this).edit().putBoolean("no_shorts", on).putBoolean("hide_shorts", on).apply();
+                    SharedPreferences.Editor edit = morphe().edit();
+                    for (String key : new String[] {"home", "search", "subscriptions", "history", "channel",
+                            "search_suggestions", "video_description"}) {
+                        edit.putBoolean("morphe_hide_shorts_" + key, on);
+                    }
+                    edit.putBoolean("morphe_disable_shorts_resuming_on_startup", on).apply();
+                    show(false);
+                });
     }
 
     private void restartRow() {
@@ -440,7 +460,7 @@ public final class SettingsActivity extends Activity {
     private void hide() {
         back("Скрыть элементы");
         section("Нижняя панель");
-        group(flag("tune", "Кнопка Shorts", "Убрать из нижней панели", "hide_shorts"),
+        group(shortsGone(), flag("tune", "Кнопка Shorts", "Убрать из нижней панели", "hide_shorts"),
                 toggle("tune", "Настройки вместо профиля", "Вкладка «Вы» заменяется кнопкой настроек",
                         Style.prefs(this).getBoolean("hide_you", false), on -> {
                             Style.prefs(this).edit().putBoolean("hide_you", on).apply();
@@ -834,6 +854,46 @@ public final class SettingsActivity extends Activity {
                 + "значков с сервера KitsuTube и ничего о вас не отправляет.");
     }
 
+    private void motionBlur() {
+        back("Motion blur");
+        section("Видео");
+        group(toggle("motion", "Motion blur", "Прошлые кадры оставляют за движением мягкий шлейф",
+                Motion.on(this), on -> {
+                    Style.prefs(this).edit().putBoolean("motion_blur", on).apply();
+                    show(false);
+                }));
+        if (Motion.on(this)) {
+            slider("Сила", "motion_strength", Motion.strength(this), 10, 80);
+            slider("Длина шлейфа", "motion_trail", Motion.trail(this), 0, 100);
+            choices("Качество", "motion_quality", Motion.quality(this), Motion.QUALITY);
+        }
+        note("Работает на странице видео. Расходует батарею; если видео начало тормозить, выберите 480p. "
+                + "На паузе картинка остаётся чёткой. Вернитесь к видео, чтобы увидеть изменения.");
+    }
+
+    private void slider(String name, String key, int value, int from, int to) {
+        section(name);
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(to - from);
+        bar.setProgress(value - from);
+        android.widget.TextView at = new android.widget.TextView(this);
+        at.setText(value + "%");
+        at.setTextColor(Style.ink(this));
+        at.setGravity(android.view.Gravity.CENTER);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar seek, int progress, boolean user) {
+                at.setText(from + progress + "%");
+                Style.prefs(SettingsActivity.this).edit().putInt(key, from + progress).apply();
+            }
+
+            @Override public void onStartTrackingTouch(android.widget.SeekBar seek) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar seek) {}
+        });
+        column.addView(at, gap(-1, -2, 4));
+        column.addView(bar, gap(-1, -2, 4));
+    }
+
     private void ambient() {
         back("Амбиент-свет");
         section("Режим");
@@ -846,6 +906,7 @@ public final class SettingsActivity extends Activity {
             choices("Яркость", "ambient_power", Glow.power(this), Glow.POWERS);
             choices("Как далеко тянется", "ambient_size", Glow.size(this), Glow.SIZES);
             choices("Размытие", "ambient_soft", Glow.softness(this), Glow.SOFTNESS);
+            choices("Качество отражения", "ambient_quality", Glow.quality(this), Glow.QUALITY);
         }
         note("Свет виден на странице видео, в комментариях и по бокам на весь экран. Лучше всего в тёмной "
                 + "теме. Свой «Амбиент-режим» YouTube в настройках плеера можно выключить, чтобы они не "

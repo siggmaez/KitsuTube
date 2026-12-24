@@ -17,6 +17,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Build;
 import android.os.Handler;
@@ -41,13 +42,15 @@ final class Glow extends View implements Runnable {
     static final String[] SOFTNESS = {"Чёткая", "Мягкая", "Очень мягкая"};
 
     // the soft copy the light is made of, and the sharp one that carries the picture over the edge
-    private static final int WIDE = 160, HIGH = 90, FINE_WIDE = 640, FINE_HIGH = 360;
+    private static final int WIDE = 240, HIGH = 135;
+    static final String[] QUALITY = {"Обычное, 30 кадров", "Высокое, 60 кадров"};
     private static final WeakHashMap<View, Glow> glows = new WeakHashMap<>();
 
     static int mode(Context c) { return pick(c, "ambient", MODES, 2); }
     static int power(Context c) { return pick(c, "ambient_power", POWERS, 1); }
     static int size(Context c) { return pick(c, "ambient_size", SIZES, 1); }
     static int softness(Context c) { return pick(c, "ambient_soft", SOFTNESS, 1); }
+    static int quality(Context c) { return pick(c, "ambient_quality", QUALITY, 1); }
 
     private static int pick(Context c, String key, String[] from, int fallback) {
         int value = Style.prefs(c).getInt(key, fallback);
@@ -67,6 +70,12 @@ final class Glow extends View implements Runnable {
             }
             return;
         }
+        // the copies are made once, for one quality
+        if (glow != null && glow.quality != quality(activity)) {
+            glow.stop();
+            ((ViewGroup) root).removeView(glow);
+            glow = null;
+        }
         if (glow == null) {
             glow = new Glow(activity);
             glows.put(root, glow);
@@ -85,8 +94,8 @@ final class Glow extends View implements Runnable {
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Bitmap grabbed = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888);
     // two, so the one on screen is never the one being written into
-    private final Bitmap[] fine = {Bitmap.createBitmap(FINE_WIDE, FINE_HIGH, Bitmap.Config.ARGB_8888),
-            Bitmap.createBitmap(FINE_WIDE, FINE_HIGH, Bitmap.Config.ARGB_8888)};
+    private final Bitmap[] fine = new Bitmap[2];
+    private final int quality, fineWide, fineHigh;
     private final Canvas shrink = new Canvas(grabbed);
     private final Rect whole = new Rect(0, 0, WIDE, HIGH);
     private final Paint layer = new Paint();
@@ -99,7 +108,8 @@ final class Glow extends View implements Runnable {
     private final Paint blend = new Paint();
     private final int[] pixels = new int[WIDE * HIGH], spare = new int[WIDE * HIGH];
     private final Rect video = new Rect();
-    private final int[] at = new int[2], own = new int[2];
+    private int looked;
+    private boolean covered;
 
     private View picture;
     private BitmapShader frame;
@@ -109,6 +119,10 @@ final class Glow extends View implements Runnable {
 
     private Glow(Context context) {
         super(context);
+        quality = quality(context);
+        fineWide = quality == 0 ? 640 : 960;
+        fineHigh = quality == 0 ? 360 : 540;
+        for (int i = 0; i < 2; i++) fine[i] = Bitmap.createBitmap(fineWide, fineHigh, Bitmap.Config.ARGB_8888);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -164,13 +178,22 @@ final class Glow extends View implements Runnable {
             handler.postDelayed(this, 500);
             return;
         }
-        picture.getLocationInWindow(at);
-        getLocationInWindow(own);
-        video.set(at[0] - own[0], at[1] - own[1],
-                at[0] - own[0] + picture.getWidth(), at[1] - own[1] + picture.getHeight());
+        Matrix where = new Matrix();
+        picture.transformMatrixToGlobal(where);
+        RectF real = new RectF(0, 0, picture.getWidth(), picture.getHeight());
+        where.mapRect(real);
+        where.reset();
+        transformMatrixToGlobal(where);
+        RectF mine = new RectF(0, 0, 0, 0);
+        where.mapRect(mine);
+        real.offset(-mine.left, -mine.top);
+        real.round(video);
+        // a panel or a popup over the page is not to be lit through
+        if (++looked % 8 == 0 || fresh) covered = panel(getRootView());
+        setVisibility(covered ? INVISIBLE : VISIBLE);
         if (!waiting) grab();
         // the continuation has to move with the video, a glow need not
-        handler.postDelayed(this, mode == 2 ? 33 : 80);
+        handler.postDelayed(this, mode != 2 ? 80 : quality == 0 ? 33 : 16);
     }
 
     private void grab() {
@@ -200,13 +223,23 @@ final class Glow extends View implements Runnable {
             int now = Arrays.hashCode(sample);
             still = now == last && !fresh ? still + 1 : 0;
             last = now;
+            // a black frame lights nothing: no light is left over from the frames before it
+            if (black(sample)) {
+                if (frame != null) {
+                    frame = null;
+                    sharp = null;
+                    fresh = true;
+                    invalidate();
+                }
+                return;
+            }
             // paused: nothing to draw again once the light has settled
-            if (still > 12) return;
+            if (still > 24) return;
             sharp = new BitmapShader(got, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR);
             smooth(sharp);
             back ^= 1;
             // the soft copy is slow to change and costly to blur: every third frame is plenty
-            if (++tick % 3 != 0 && frame != null) {
+            if (++tick % (quality == 0 ? 3 : 4) != 0 && frame != null) {
                 invalidate();
                 return;
             }
@@ -216,7 +249,7 @@ final class Glow extends View implements Runnable {
         keep.drawBitmap(grabbed, 0, 0, blend);
         fresh = false;
         kept.getPixels(pixels, 0, WIDE, 0, 0, WIDE, HIGH);
-        int radius = (mode == 1 ? new int[] {8, 15, 24} : new int[] {2, 4, 9})[softness];
+        int radius = (mode == 1 ? new int[] {12, 22, 36} : new int[] {3, 6, 13})[softness];
         for (int pass = 0; pass < 2; pass++) {
             smear(pixels, spare, WIDE, HIGH, 1, WIDE, radius);
             smear(spare, pixels, HIGH, WIDE, WIDE, 1, radius);
@@ -226,6 +259,39 @@ final class Glow extends View implements Runnable {
         frame = new BitmapShader(shown, edge(), edge());
         smooth(frame);
         invalidate();
+    }
+
+    private static boolean black(int[] pixels) {
+        int bright = 0;
+        for (int c : pixels) {
+            if (Math.max(c >> 16 & 255, Math.max(c >> 8 & 255, c & 255)) > 24) bright++;
+        }
+        return bright < pixels.length / 200;
+    }
+
+    private static boolean panel(View view) {
+        if (view.getVisibility() != VISIBLE) return false;
+        int id = view.getId();
+        if (id >>> 24 == 0x7f && view.getHeight() > view.getRootView().getHeight() / 5) {
+            String name = view.getResources().getResourceEntryName(id);
+            if ((name.contains("bottom_sheet") || name.contains("engagement_panel"))
+                    && view instanceof ViewGroup && filled((ViewGroup) view)) return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (panel(group.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean filled(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.isShown() && child.getHeight() > group.getRootView().getHeight() / 5) return true;
+        }
+        return false;
     }
 
     /** The one paint, reset to draw with this shader. */
@@ -266,7 +332,7 @@ final class Glow extends View implements Runnable {
     }
 
     /** The video is the big surface; the small one of the miniplayer is left alone. */
-    private boolean big(View view) {
+    static boolean big(View view) {
         View root = view.getRootView();
         return view.isAttachedToWindow() && view.isShown()
                 && (view.getWidth() >= root.getWidth() * 0.7f || view.getHeight() >= root.getHeight() * 0.7f)
@@ -283,7 +349,7 @@ final class Glow extends View implements Runnable {
         return false;
     }
 
-    private View find(View view) {
+    static View find(View view) {
         if ((view instanceof SurfaceView || view instanceof TextureView) && big(view) && watched(view)) return view;
         if (view instanceof ViewGroup && view.getVisibility() == VISIBLE) {
             ViewGroup group = (ViewGroup) view;
@@ -310,7 +376,7 @@ final class Glow extends View implements Runnable {
         frame.setLocalMatrix(place);
         if (seam) {
             Matrix exact = new Matrix();
-            exact.setScale((float) video.width() / FINE_WIDE, (float) video.height() / FINE_HIGH);
+            exact.setScale((float) video.width() / fineWide, (float) video.height() / fineHigh);
             exact.postTranslate(video.left, video.top);
             sharp.setLocalMatrix(exact);
         }
@@ -332,10 +398,10 @@ final class Glow extends View implements Runnable {
         float tall = video.height() * reach, wide = video.width() * reach * 0.3f;
         if (across) {
             // beside a full-screen video there is only black and no text: fill it to the edge
-            near = seam ? 1f : Math.min(1f, near * 1.7f);
+            near = seam ? new float[] {0.45f, 0.62f, 0.85f}[power] : Math.min(1f, near * 1.3f);
             if (seam) {
-                mid = 0.92f;
-                far = new float[] {0.45f, 0.70f, 0.90f}[power];
+                mid = near * 0.7f;
+                far = new float[] {0.12f, 0.25f, 0.45f}[power];
                 wide = Math.max(1, Math.max(video.left, getWidth() - video.right));
             }
         }
