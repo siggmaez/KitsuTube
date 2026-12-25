@@ -46,6 +46,7 @@ final class GameEdit extends View {
     private final String handle;
     private final Bitmap face, rival;
     private MediaPlayer sound;
+    private final java.util.List<String[]> phrases = new java.util.ArrayList<>();
     private long started;
 
     private GameEdit(Context c, Dialog window, String handle) {
@@ -64,6 +65,7 @@ final class GameEdit extends View {
         }
         rival = cat;
         face = own != null ? own : cat;
+        readWords();
         setKeepScreenOn(true);
     }
 
@@ -754,25 +756,51 @@ final class GameEdit extends View {
         paint.setShader(null);
     }
 
-    private static final float[][] TIMES = {{0.5f, 1.9f}, {2f, 2.5f}, {2.7f, 3.6f}, {3.8f, 4.9f}, {5.3f, 6.1f},
-            {6.4f, 7.2f}, {7.45f, 9.4f}, {9.9f, 10.6f}, {11.2f, 12f}, {12.2f, 13.1f}, {13.2f, 14.3f},
-            {14.9f, 15.8f}, {15.9f, 16.9f}, {17f, END}};
-    private static final String[] CAPTIONS = {"ПАРТИЯ ОКОНЧЕНА", "НЕ МОРГАЙ", "ДАЛЕКО ОТ НОРЫ",
-            "МАТ ВСЕМУ МИРУ", "ДОСКА В ГОЛОВЕ", "ЧАСЫ СДАЮТСЯ", "ПАДАЮ? ЛЕЧУ!", "ТВОЙ ХОД...", "MITTENS",
-            "СПАСИБО ЗА ПАРТИЮ", "ТЕПЕРЬ ТЫ ЧАСТЬ ДОСКИ", "КОРОЛЕВА ПОВЕРЖЕНА", "НОВЫЙ ХОЗЯИН ДОСКИ", null};
+    /**
+     * The song's words are kept beside the track, out of the repository: one phrase to a line, as
+     * "start end gold WORD@time WORD@time". A build without the file has no captions.
+     */
+    private void readWords() {
+        try (InputStream in = getContext().getAssets().open("kitsutube/game_edit.txt")) {
+            for (String line : new String(in.readAllBytes(), "UTF-8").split("\n")) {
+                String[] parts = line.trim().split(" ");
+                if (parts.length > 3) phrases.add(parts);
+            }
+        } catch (Exception none) {
+            android.util.Log.i("KitsuTube", "edit: no words, " + none);
+        }
+    }
 
+    /** Each word comes up as it is sung; the phrase is laid out whole, so nothing shifts. */
     private void caption(Canvas c, float t) {
-        for (int i = 0; i < TIMES.length; i++) {
-            if (t < TIMES[i][0] || t >= TIMES[i][1]) continue;
-            String said = CAPTIONS[i] != null ? CAPTIONS[i]
-                    : (handle.isEmpty() ? "ТЫ" : "@" + handle.replace("@", "")) + " — ПОБЕДИТЕЛЬ";
-            paint.setTextSize(30);
+        for (String[] phrase : phrases) {
+            if (t < Float.parseFloat(phrase[0]) || t >= Float.parseFloat(phrase[1])) continue;
             paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
-            float half = paint.measureText(said) / 2 + 14, pop = 1 + Math.max(0, 0.15f - (t - TIMES[i][0]));
+            paint.setTextSize(36);
+            float space = paint.measureText(" "), wide = -space;
+            for (int i = 3; i < phrase.length; i++) {
+                wide += paint.measureText(phrase[i].substring(0, phrase[i].indexOf('@'))) + space;
+            }
+            float shrink = Math.min(1, 680 / wide), x = 360 - wide / 2;
             c.save();
-            c.scale(pop, pop, 360, 680);
-            fill(c, 360 - half, 658, 360 + half, 702, 0xEE0A0A0A);
-            words(c, said, 360, 691, 30, i == 8 ? 0xFFFFD84A : WHITE, true);
+            c.scale(shrink, shrink, 360, 680);
+            fill(c, x - 14, 654, x + wide + 14, 706, 0xEE0A0A0A);
+            for (int i = 3; i < phrase.length; i++) {
+                int at = phrase[i].indexOf('@');
+                String word = phrase[i].substring(0, at);
+                float since = t - Float.parseFloat(phrase[i].substring(at + 1));
+                paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
+                paint.setTextSize(36);
+                float own = paint.measureText(word);
+                if (since >= 0) {
+                    float pop = 1 + Math.max(0, 0.12f - since) * 2;
+                    c.save();
+                    c.scale(pop, pop, x + own / 2, 680);
+                    words(c, word, x + own / 2, 693, 36, "1".equals(phrase[2]) ? 0xFFFFD84A : WHITE, true);
+                    c.restore();
+                }
+                x += own + space;
+            }
             c.restore();
         }
     }

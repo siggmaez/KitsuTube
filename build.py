@@ -278,7 +278,7 @@ def hooks(base_path):
         with open(os.path.join(out, name), "rb") as handle:
             changed[name] = handle.read()
     # kept beside the sources but not in the repository: a build without them falls back
-    for name in ("game_font.ttf", "game_edit.m4a"):
+    for name in ("game_font.ttf", "game_edit.m4a", "game_edit.txt"):
         extra = os.path.join(ROOT, "art", name)
         if os.path.exists(extra):
             with open(extra, "rb") as handle:
