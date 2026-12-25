@@ -1,6 +1,7 @@
 /*
  * KitsuTube (GPL-3.0). "Шахматы Mittens": a little role-playing game of the mod's own.
- * Seven halls of a chess castle, a piece guarding each door, and Mittens in the last one.
+ * Thirteen halls inside a chess board: talk, riddles, a piece guarding door after door, and
+ * Mittens, who will not let the game end, in the last one (see GameStory).
  * Every fight can be won by force or ended kindly. Finishing it gives the "Игрок" badge.
  */
 package cat.kitsune.tube;
@@ -38,54 +39,13 @@ final class Game extends View {
 
     // ---------------------------------------------------------------- the world
 
-    // the halls are built here: a wall before each door, so its guard cannot be walked past
-    // # wall  . floor  S save  N the old mouse  > on  < back  E the guard  w lever  L lamp  G gate
-    // c cracked wall  f fish
-    private static final String[] NAMES = {"Зал пешек", "Конюшня", "Косая галерея", "Ладейная башня",
-            "Покои ферзя", "Тронный зал", "Лежанка Mittens"};
-    private static final int LAST = 6;
-    private static final String[][] ROOMS = build();
-
-    private static String[][] build() {
-        String[][] halls = new String[LAST + 1][11];
-        for (int room = 0; room <= LAST; room++) {
-            char[][] map = new char[11][11];
-            for (int y = 0; y < 11; y++) {
-                for (int x = 0; x < 11; x++) {
-                    boolean edge = x == 0 || y == 0 || x == 10 || y == 10;
-                    map[y][x] = edge || room < LAST && x == 9 ? '#' : '.';
-                }
-            }
-            if (room > 0) map[5][0] = '<';
-            if (room < LAST) {
-                map[5][9] = 'E';
-                map[5][10] = '>';
-            } else {
-                map[3][5] = 'E';
-            }
-            if (room == 0) map[2][3] = 'N';
-            if (room == 0 || room == 3 || room == LAST) map[8][5] = 'S';
-            if (room == 2) {
-                for (int x = 3; x <= 7; x += 2) {
-                    map[1][x] = 'L';
-                    map[3][x] = 'w';
-                }
-                map[5][8] = 'G';
-            }
-            if (room == 3) {
-                map[1][7] = '#';
-                map[2][7] = 'c';
-                map[3][7] = '#';
-                map[3][8] = '#';
-                map[1][8] = 'f';
-            }
-            for (int y = 0; y < 11; y++) halls[room][y] = new String(map[y]);
-        }
-        return halls;
-    }
+    private static final int LAST = GameStory.MAPS.length - 1;
+    private static final String[][] ROOMS = GameStory.MAPS;
 
     private int room, x = 3, y = 5, faceX = 1, faceY;
     private int lamps, flags; // flags: bits 0-6 the guards met; 256 fish taken; 512 wall broken
+    private int pages, solved, seen; // solved and seen: a bit for each hall
+    private int step; // how far along the plates, the bells or the owl's questions
     private int hp = 20, xp, milk = 3, fish, kills;
     private int held = -1;
     private float walkWait;
@@ -167,11 +127,8 @@ final class Game extends View {
         setBackgroundColor(0xFF000000);
         setKeepScreenOn(true);
         load();
-        if (prefs.getBoolean("chess_won", false)) mode = WON;
-        else if (!prefs.contains("chess_room")) {
-            say("* Ты — мышонок в замке\n  ожившей шахматной доски.",
-                    "* Крестовина — идти.\n  Кнопка А — говорить и смотреть.");
-        }
+        if (prefs.getBoolean("saga_won", false)) mode = WON;
+        else enter();
     }
 
     static void open(Context c) {
@@ -186,34 +143,49 @@ final class Game extends View {
 
     // ---------------------------------------------------------------- saving
 
+    private static final String[] KEPT = {"room", "x", "y", "lamps", "flags", "xp", "milk", "fish", "kills",
+            "pages", "solved", "seen"};
+
     private void save() {
-        prefs.edit().putInt("chess_room", room).putInt("chess_x", x).putInt("chess_y", y).putInt("chess_lamps", lamps)
-                .putInt("chess_flags", flags).putInt("chess_xp", xp).putInt("chess_milk", milk)
-                .putInt("chess_fish", fish).putInt("chess_kills", kills).apply();
+        int[] now = {room, x, y, lamps, flags, xp, milk, fish, kills, pages, solved, seen};
+        SharedPreferences.Editor edit = prefs.edit();
+        for (int i = 0; i < KEPT.length; i++) edit.putInt("saga_" + KEPT[i], now[i]);
+        edit.apply();
     }
 
     private void load() {
-        room = prefs.getInt("chess_room", 0);
-        x = prefs.getInt("chess_x", 3);
-        y = prefs.getInt("chess_y", 5);
-        lamps = prefs.getInt("chess_lamps", 0);
-        flags = prefs.getInt("chess_flags", 0);
-        xp = prefs.getInt("chess_xp", 0);
-        milk = prefs.getInt("chess_milk", 3);
-        fish = prefs.getInt("chess_fish", 0);
-        kills = prefs.getInt("chess_kills", 0);
+        room = prefs.getInt("saga_room", 0);
+        x = prefs.getInt("saga_x", 4);
+        y = prefs.getInt("saga_y", 5);
+        lamps = prefs.getInt("saga_lamps", 0);
+        flags = prefs.getInt("saga_flags", 0);
+        xp = prefs.getInt("saga_xp", 0);
+        milk = prefs.getInt("saga_milk", 3);
+        fish = prefs.getInt("saga_fish", 0);
+        kills = prefs.getInt("saga_kills", 0);
+        pages = prefs.getInt("saga_pages", 0);
+        solved = prefs.getInt("saga_solved", 0);
+        seen = prefs.getInt("saga_seen", 0);
+        step = 0;
         hp = most();
         held = -1;
     }
 
     private void again() {
         SharedPreferences.Editor edit = prefs.edit();
-        for (String key : new String[] {"room", "x", "y", "lamps", "flags", "xp", "milk", "fish", "kills", "won"}) {
-            edit.remove("chess_" + key);
-        }
-        edit.apply();
+        for (String key : KEPT) edit.remove("saga_" + key);
+        edit.remove("saga_won").apply();
         load();
         mode = WORLD;
+        enter();
+    }
+
+    /** What is told on first coming into a hall. */
+    private void enter() {
+        step = 0;
+        if ((seen & 1 << room) != 0) return;
+        seen |= 1 << room;
+        say(GameStory.ENTER[room]);
     }
 
     private int level() {
@@ -259,29 +231,46 @@ final class Game extends View {
     private char at(int column, int row) {
         if (column < 0 || row < 0 || column > 10 || row > 10) return '#';
         char tile = ROOMS[room][row].charAt(column);
-        if (tile == 'E' && (flags & 1 << room) != 0) return '.';
+        if (tile == 'E' && (flags & 1 << GameStory.GUARD[room]) != 0) return '.';
         if (tile == 'f' && (flags & 256) != 0 || tile == 'c' && (flags & 512) != 0) return '.';
-        if (tile == 'G' && lamps == 7) return '.';
+        if (tile == 'p' && (pages & 1 << page(column, row)) != 0) return '.';
+        // the bishops' gate answers to the lamps, every other to its own riddle
+        if (tile == 'G' && (room == 5 ? lamps == 7 : (solved & 1 << room) != 0)) return '.';
         return tile;
+    }
+
+    /** Which page of the diary lies here: they are read in the order they are found. */
+    private int page(int column, int row) {
+        return row < 3 ? 0 : row < 6 ? 1 : 2;
     }
 
     private void step(int dx, int dy) {
         faceX = dx;
         faceY = dy;
         char tile = at(x + dx, y + dy);
-        if (tile != '.' && tile != '>' && tile != '<' && tile != 'E') return;
+        boolean plate = tile >= '1' && tile <= '4';
+        if (tile != '.' && tile != '>' && tile != '<' && tile != 'E' && !plate) return;
         x += dx;
         y += dy;
-        if (tile == '>') {
-            room++;
-            x = 1;
+        if (tile == '>' || tile == '<') {
+            room += tile == '>' ? 1 : -1;
+            x = tile == '>' ? 1 : room == 0 || room == 8 ? 9 : 8;
             y = 5;
-        } else if (tile == '<') {
-            room--;
-            x = 9;
-            y = 5;
+            held = -1;
+            enter();
+            save();
         } else if (tile == 'E') {
-            meet(room);
+            meet(GameStory.GUARD[room]);
+        } else if (plate && (solved & 1 << room) == 0) {
+            // the smith's order: 1, 3, 2, 4
+            char wanted = "1324".charAt(step);
+            step = tile == wanted ? step + 1 : tile == '1' ? 1 : 0;
+            if (step == 4) {
+                solved |= 1 << room;
+                say("* Дзынь! Все подковы на месте.\n  Решётка поднялась.");
+            } else {
+                say(step > 0 ? "* Подкова звякнула. (" + step + " из 4)" : "* Глухо. Всё сначала.");
+            }
         }
     }
 
@@ -292,16 +281,31 @@ final class Game extends View {
         }
         int column = x + faceX, row = y + faceY;
         char tile = at(column, row);
-        if (tile == 'N') {
-            say("* Я старый мышь Пиксель,\n  бывший гроссмейстер.",
-                    "* У каждой двери стоит фигура.\n  Можно сбить её, а можно\n  договориться.",
-                    "* Белые квадраты на поле боя —\n  туда вот-вот ударят.",
-                    "* В галерее лампы: крайние\n  рычаги добрые, средний мешает.",
-                    "* А в башне одна стена\n  треснула. Mittens любит рыбу.");
+        if (tile == 'N' && room == 10) {
+            say((solved & 1 << room) != 0 ? "* Ух-ху. Мудрый мышонок.\n  Проходи." : GameStory.ASKS[step]);
+        } else if (tile == 'N') {
+            String[] talk = GameStory.TALK[room].clone();
+            talk[0] = "* [" + GameStory.WHO[room] + "]\n" + talk[0];
+            say(talk);
+        } else if (tile >= 'x' && tile <= 'z') {
+            answer(tile - 'x');
         } else if (tile == 'S') {
             hp = most();
             save();
-            say("* Тёплое блюдце молока\n  придаёт тебе решимости жить.", "* Игра сохранена. ОЗ " + hp + ".");
+            say("* Тёплое блюдце молока\n  придаёт тебе решимости.", "* Игра сохранена. ОЗ " + hp + ".");
+        } else if (tile == 'p') {
+            int which = page(column, row);
+            pages |= 1 << which;
+            String[] read = GameStory.DIARY[which].clone();
+            if (pages == 7) {
+                solved |= 1 << room;
+                String[] more = java.util.Arrays.copyOf(read, read.length + 1);
+                more[read.length] = "* Все три страницы у тебя.\n  Решётка открылась.";
+                read = more;
+            }
+            say(read);
+        } else if (tile >= 'h' && tile <= 'j') {
+            bell(tile - 'h');
         } else if (tile == 'w') {
             // left: lamps 1 and 2, middle: 2 and 3, right: 3
             int which = (column - 3) / 2;
@@ -310,7 +314,7 @@ final class Game extends View {
         } else if (tile == 'L') {
             say("* Лампа. Рычаги внизу\n  ею управляют.");
         } else if (tile == 'G') {
-            say("* Решётка. Ей не хватает света.");
+            say(room == 2 ? "* Нужны три страницы дневника." : "* Решётка заперта.");
         } else if (tile == 'c') {
             flags |= 512;
             say("* Ты толкаешь треснувшую\n  стену. Она рассыпается!");
@@ -318,6 +322,36 @@ final class Game extends View {
             flags |= 256;
             fish = 1;
             say("* Секрет! Ты нашёл РЫБКУ.\n  Кому-то она очень нужна.");
+        }
+    }
+
+    private void bell(int which) {
+        if ((solved & 1 << room) != 0) {
+            say("* Бом-м. Просто красиво.");
+            return;
+        }
+        // the owl's order: middle, left, right, middle, left
+        int[] tune = {1, 0, 2, 1, 0};
+        step = which == tune[step] ? step + 1 : which == tune[0] ? 1 : 0;
+        String sound = which == 0 ? "Динь!" : which == 1 ? "Дон!" : "Бом!";
+        if (step == tune.length) {
+            solved |= 1 << room;
+            say("* " + sound + " Мелодия звучит!\n  Решётка поднялась.");
+        } else {
+            say("* " + sound + (step > 0 ? " (" + step + " из 5)" : " ...не то. Сначала."));
+        }
+    }
+
+    private void answer(int which) {
+        if ((solved & 1 << room) != 0) return;
+        if (which != GameStory.ANSWERS[step]) {
+            step = 0;
+            say("* Сова качает головой.\n  «Неверно. Сначала».");
+        } else if (++step == GameStory.ANSWERS.length) {
+            solved |= 1 << room;
+            say("* «Ух-ху! Всё верно».\n  Решётка поднялась.");
+        } else {
+            say("* «Верно». Следующий вопрос:", GameStory.ASKS[step]);
         }
     }
 
@@ -331,7 +365,7 @@ final class Game extends View {
         list = -1;
         shots.clear();
         mode = TALK;
-        say(() -> mode = MENU, HELLO[who]);
+        say(() -> mode = MENU, GameStory.HELLO[who]);
     }
 
     /** The name without "Босс:" before it. */
@@ -418,34 +452,38 @@ final class Game extends View {
         int who = foe;
         flags |= 1 << who;
         shots.clear();
-        String text;
+        List<String> told = new ArrayList<>();
         if (killed) {
             kills++;
             int was = level();
             xp += who >= ROOK ? 20 : 10;
-            text = "* " + named(who) + " больше не встанет.\n  Ты получил опыт"
-                    + (level() > was ? ". УР " + level() + "!" : ".");
+            for (String line : GameStory.BEATEN[who]) told.add(line);
+            told.add("* Ты получил опыт" + (level() > was ? ". УР " + level() + "!" : "."));
             if (level() > was) hp = most();
         } else {
-            text = "* Ты пощадил. " + named(who) + "\n  уходит с миром.";
+            told.add("* Ты пощадил. " + named(who) + "\n  больше не сердится.");
+            for (String line : GameStory.SPARED[who]) told.add(line);
         }
         mode = TALK;
         if (who != CAT) {
-            say(() -> mode = WORLD, text);
+            say(() -> {
+                mode = WORLD;
+                save();
+            }, told.toArray(new String[0]));
             return;
         }
-        String ending = kills == 0
-                ? "* Mittens сворачивается рядом.\n  Ты никого не обидел —\n  это лучшая из ничьих."
-                : "* Доска опустела. Мат.\n  Но играть больше не с кем...";
+        for (String line : kills == 0 ? GameStory.PEACE : GameStory.WAR) told.add(line);
         say(() -> {
             mode = WON;
-            prefs.edit().putBoolean("chess_won", true).apply();
-        }, text, ending);
+            prefs.edit().putBoolean("saga_won", true).apply();
+        }, told.toArray(new String[0]));
     }
 
     private void foeTurn(String text) {
         list = -1;
         mode = TALK;
+        String[] said = foe == CAT ? new String[] {text, GameStory.TAUNTS[turn % GameStory.TAUNTS.length]}
+                : new String[] {text};
         say(() -> {
             mode = DODGE;
             clock = 0;
@@ -453,7 +491,7 @@ final class Game extends View {
             soulX = 180;
             soulY = 365;
             shots.clear();
-        }, text);
+        }, said);
     }
 
     private Shot shot(int look, float sx, float sy, float vx, float vy) {
@@ -725,6 +763,8 @@ final class Game extends View {
 
     private static final String[] MOUSE = {" pp  pp ", " pgggp  ", "  gggg  ", "  gkgk  ", "  ggpg  ",
             " gggggg ", " gwwwwg ", "  p  p  "};
+    private static final String[] OWL = {" g    g ", " gggggg ", "gyyggyyg", "gykggkyg", " ggyygg ",
+            " gwwwwg ", " gwwwwg ", "  y  y  "};
     private static final String[] OLD = {" gg  gg ", " gwwwwg ", "  wkwk  ", "  wwpw  ", " wwwwww ",
             "  wwww y", " dddddd ", " d    d "};
     // the pieces: # is the piece's colour, k the eyes, o a darker part
@@ -756,12 +796,14 @@ final class Game extends View {
     }
 
     private void world(Canvas c) {
-        write(c, NAMES[room], 180, top + 6, 18, WHITE, Paint.Align.CENTER);
+        write(c, GameStory.NAMES[room], 180, top + 6, 18, WHITE, Paint.Align.CENTER);
         float upper = top + 20;
         for (int row = 0; row <= 10; row++) {
             for (int column = 0; column <= 10; column++) {
                 float left = 4 + column * 32, above = upper + row * 32;
                 char tile = at(column, row);
+                // the maze is dark: only what is near can be seen
+                if (room == 8 && Math.abs(column - x) + Math.abs(row - y) > 3) continue;
                 if (tile == '#' || tile == 'c') {
                     fill(c, left, above, left + 32, above + 32, 0xFF3B2F63);
                     fill(c, left + 2, above + 2, left + 30, above + 14, 0xFF4E3F80);
@@ -778,7 +820,25 @@ final class Game extends View {
                     fill(c, left + 8, above + 16, left + 24, above + 20, WHITE);
                     write(c, "*", left + 16, above + 16, 22, YELLOW, Paint.Align.CENTER);
                 } else if (tile == 'N') {
-                    sprite(c, OLD, left, above, 4);
+                    if (room == 10) sprite(c, OWL, left, above, 4);
+                    else sprite(c, OLD, left, above, 4);
+                } else if (tile == 'p') {
+                    fill(c, left + 9, above + 6, left + 23, above + 26, WHITE);
+                    for (int line = 10; line < 24; line += 4) fill(c, left + 12, above + line, left + 20, above + line + 2, GREY);
+                } else if (tile >= '1' && tile <= '4') {
+                    int tone = (solved & 1 << room) != 0 || "1324".indexOf(tile) < step ? YELLOW : GREY;
+                    fill(c, left + 7, above + 7, left + 12, above + 26, tone);
+                    fill(c, left + 20, above + 7, left + 25, above + 26, tone);
+                    fill(c, left + 7, above + 7, left + 25, above + 12, tone);
+                } else if (tile >= 'h' && tile <= 'j') {
+                    fill(c, left + 14, above + 3, left + 18, above + 9, GREY);
+                    fill(c, left + 9, above + 9, left + 23, above + 22, AMBER);
+                    fill(c, left + 6, above + 20, left + 26, above + 25, AMBER);
+                    fill(c, left + 14, above + 26, left + 18, above + 30, GREY);
+                } else if (tile >= 'x' && tile <= 'z') {
+                    box(c, left + 4, above + 4, left + 28, above + 28, AMBER);
+                    write(c, tile == 'x' ? "А" : tile == 'y' ? "Б" : "В", left + 16, above + 23, 18, AMBER,
+                            Paint.Align.CENTER);
                 } else if (tile == 'w') {
                     int which = (column - 3) / 2;
                     fill(c, left + 8, above + 20, left + 24, above + 28, GREY);
@@ -792,7 +852,8 @@ final class Game extends View {
                 } else if (tile == 'f') {
                     fish(c, left + 16, above + 16);
                 } else if (tile == 'E' && room < LAST) {
-                    piece(c, room, left + 4, above + 4, 2, TINT[room]);
+                    int guard = GameStory.GUARD[room];
+                    piece(c, guard, left + 4, above + 4, 2, TINT[guard]);
                 } else if (tile == 'E' && boss != null) {
                     c.drawBitmap(boss, null, new RectF(left - 8, above - 12, left + 40, above + 36), paint);
                 }
