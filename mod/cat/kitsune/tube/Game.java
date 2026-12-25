@@ -62,6 +62,10 @@ final class Game extends View {
     private int mode = WORLD;
     private int foe = -1, foeHp, calm, list = -1, turn;
     private float aim, clock, hurt, soulX, soulY, lastX, lastY, shake;
+    private float movedAt = -1;
+    private int catPhase = 1;
+    // the box the paw flies in; in Mittens' fight it moves and changes shape
+    private float bx0 = 40, by0 = 270, bx1 = 320, by1 = 460;
     private float time, flash, card;
     private int hits, sum;
     private static final int CHESS = 7;
@@ -86,7 +90,7 @@ final class Game extends View {
     private static final int WILD = 7, TWINS = 10, CLOCK = 11;
     private static final int[] SHAPE = {0, 1, 2, 3, 4, 5, 0, 0, 1, 2, 0, 6};
     private static final int[] HP = {42, 52, 64, 165, 215, 275, 375, 32, 36, 40, 42, 48},
-            NEED = {2, 2, 2, 3, 4, 4, 5, 1, 1, 1, 1, 2};
+            NEED = {2, 2, 2, 3, 4, 4, 6, 1, 1, 1, 1, 2};
     private static final int[] TINT = {0xFF9FE08A, 0xFFE0A060, 0xFF8FB8FF, 0xFFB0A8C8, 0xFFFF7AD0, 0xFFFFD84A,
             0xFFFFFFFF, 0xFFC8E86A, 0xFFFF8A65, 0xFF80DEEA, 0xFFCE93D8, 0xFFE6C9A0};
     // the first is looking; "+" marks what calms
@@ -123,7 +127,9 @@ final class Game extends View {
 
     private static final class Shot {
         float x, y, vx, vy, r, warn, w, h, life = 9;
-        int look; // 0-5 a chess piece, 6 a square or a lane that hurts, 7 a crown to catch
+        int look; // 0-5 a chess piece, 6 a square or a lane that hurts, 7 a crown, 8 a bar, 9 a beam from her eyes
+        int tone; // of a bar: 0 hurts, 1 hurts the moving, 2 hurts the still
+        float angle, fire;
         boolean bounce, rises, aims;
     }
 
@@ -443,6 +449,7 @@ final class Game extends View {
         foe = who;
         foeHp = HP[who];
         calm = 0;
+        catPhase = 1;
         turn = 0;
         list = -1;
         shots.clear();
@@ -542,6 +549,11 @@ final class Game extends View {
         if (++hits < 3) {
             aim = 0;
             return;
+        }
+        if (foe == CAT) {
+            int third = HP[CAT] / 3;
+            int floor = catPhase == 1 ? third * 2 : catPhase == 2 ? third : 0;
+            sum = Math.min(sum, Math.min(HP[CAT] / 8, Math.max(0, foeHp - floor)));
         }
         foeHp -= sum;
         flash = 0.25f;
@@ -736,14 +748,35 @@ final class Game extends View {
     private void foeTurn(String text) {
         list = -1;
         mode = TALK;
-        String[] said = foe == CAT ? new String[] {text, GameStory.TAUNTS[turn % GameStory.TAUNTS.length]}
-                : new String[] {text};
+        String[] said = {text};
+        if (foe == CAT) {
+            // a phase follows her health, or how far she has been calmed
+            int byHealth = foeHp > HP[CAT] / 3 * 2 ? 1 : foeHp > HP[CAT] / 3 ? 2 : 3;
+            int phase = Math.max(catPhase, Math.max(byHealth, 1 + Math.min(2, calm / 2)));
+            if (phase > catPhase) {
+                catPhase = phase;
+                hp = Math.min(most(), hp + 12);
+                flash = 0.4f;
+                said = new String[] {text, phase == 2 ? "* ФАЗА 2. «Разогрелись?\n  Теперь всерьёз»."
+                        : "* ФАЗА 3. «Всё. Играю\n  всеми фигурами сразу».", "* Передышка: +12 ОЗ."};
+            } else if (turn == 0) {
+                said = new String[] {text, "* Белое — обходи.\n  Голубое — замри.",
+                        "* Рыжее — двигайся.\n  Луч из глаз — уйди с линии."};
+            } else {
+                said = new String[] {text, GameStory.TAUNTS[turn % GameStory.TAUNTS.length]};
+            }
+        }
         say(() -> {
             mode = DODGE;
             clock = 0;
             turn++;
+            bx0 = 40;
+            by0 = 270;
+            bx1 = 320;
+            by1 = 460;
             soulX = 180;
             soulY = 365;
+            movedAt = -1;
             shots.clear();
         }, said);
     }
@@ -811,7 +844,7 @@ final class Game extends View {
         // a boss below half its health plays faster
         float rage = boss() && foeHp < HP[foe] / 2 ? 0.75f : 1f;
         // golden crowns: catch one to hurt back while dodging
-        if (every(passed, 2.1f)) {
+        if (foe != CAT && every(passed, 2.1f)) {
             Shot crown = shot(7, 60 + random.nextInt(240), 290 + random.nextInt(150), 0, 0);
             crown.life = 2.2f;
         }
@@ -886,66 +919,101 @@ final class Game extends View {
                 }
                 break;
             default:
-                catAttack(passed, left);
+                catAttack(passed);
         }
     }
 
-    /** Mittens has five games in turn, and past half her health plays them faster with pawns besides. */
-    private void catAttack(float passed, boolean left) {
-        // three phases by her health; in the last one forks fall on top of everything
-        int phase = foeHp > HP[CAT] * 2 / 3 ? 1 : foeHp > HP[CAT] / 3 ? 2 : 3;
-        float quick = phase == 1 ? 0.9f : phase == 2 ? 0.75f : 0.62f;
-        boolean angry = phase > 1;
-        if (phase == 3 && every(passed, 1.25f)) fork(0.65f);
-        switch ((turn - 1) % 5) {
-            case 0: // a volley of every piece, each moving as it does
-                if (every(passed, 0.55f * quick)) {
-                    int piece = random.nextInt(5);
-                    Shot s = throwAt(piece, 180, 274, piece == ROOK ? 190 : piece == PAWN ? 105 : 130);
-                    if (piece == BISHOP) {
-                        s.vx = left ? 95 : -95;
-                        s.vy = 95;
-                        s.bounce = true;
-                        s.life = 3;
-                    }
-                    if (piece == KNIGHT) fork(0.7f);
-                    if (piece == QUEEN) {
-                        shot(PAWN, 180, 274, s.vx + 55, s.vy);
-                        shot(PAWN, 180, 274, s.vx - 55, s.vy);
-                    }
-                }
-                break;
-            case 1: // the fork: knights landing, one after another
-                if (every(passed, 0.45f * quick)) fork(0.6f);
-                if (every(passed, 1.4f)) throwAt(KNIGHT, left ? 50 : 310, 280, 110);
-                break;
-            case 2: // mate by two rooks: the row and the column at once
-                if (every(passed, 1.05f * quick)) {
-                    lane(true, 0.6f);
-                    lane(false, 0.6f);
-                    shot(ROOK, left ? 42 : 318, 275 + random.nextInt(180), left ? 120 : -120, 0);
-                }
-                break;
-            case 3: // the gambit: walls of pawns, and bishops through them
-                if (every(passed, 1.0f * quick)) wall(105);
-                if (every(passed, 2.2f)) {
-                    Shot s = shot(BISHOP, left ? 52 : 308, 280, left ? 80 : -80, 80);
-                    s.bounce = true;
-                    s.life = 3;
-                }
-                break;
-            default: // the queen's whirl
-                if (every(passed, 0.17f * quick)) {
-                    double angle = clock * 2.3;
-                    for (int arm = 0; arm < 2; arm++) {
-                        shot(arm == 0 ? QUEEN : KING, 180, 365, (float) Math.cos(angle + arm * Math.PI) * 80,
-                                (float) Math.sin(angle + arm * Math.PI) * 80).r = 6;
-                    }
-                    // it starts in the middle: the paw is given a moment to get out
-                    if (clock < 0.4f) hurt = Math.max(hurt, 0.8f);
-                }
+    /** A bar of pieces crossing the box. */
+    private void bar(float x, float y, float w, float h, float vx, float vy, int tone, float life) {
+        Shot s = shot(8, x, y, vx, vy);
+        s.w = w;
+        s.h = h;
+        s.tone = tone;
+        s.life = life;
+    }
+
+    /** White: two bars with a way between them, coming down. */
+    private void passage(float at, float wide, float speed) {
+        float from = at - wide / 2, to = at + wide / 2;
+        bar(bx0, by0 - 14, from - bx0, 14, 0, speed, 0, (by1 - by0 + 20) / speed);
+        bar(to, by0 - 14, bx1 - to, 14, 0, speed, 0, (by1 - by0 + 20) / speed);
+    }
+
+    /** Blue or orange: a sheet across the whole box, which cannot be walked round. */
+    private void sweep(boolean fromLeft, int tone, float speed) {
+        bar(fromLeft ? bx0 - 18 : bx1, by0, 18, by1 - by0, fromLeft ? speed : -speed, 0, tone,
+                (bx1 - bx0 + 30) / speed);
+    }
+
+    /** Her head at an edge: it charges, showing where it looks, then fires along the whole line. */
+    private void eyes(float x, float y, double angle, float charge) {
+        Shot s = shot(9, x, y, 0, 0);
+        s.angle = (float) angle;
+        s.warn = charge;
+        s.fire = 0.4f;
+        s.life = charge + s.fire;
+    }
+
+    private static final float[] WAYS = {0.5f, 0.25f, 0.5f, 0.75f, 0.5f, 0.2f, 0.8f, 0.5f};
+
+    /**
+     * Three phases, three games in each, every one in a fixed order, so the rhythm can be learnt.
+     * White is to be got round, blue waited out, orange run through, and her eyes stepped out of.
+     */
+    private void catAttack(float passed) {
+        int game = Math.max(0, turn - 1) % 3;
+        float beat = catPhase == 1 ? 1.45f : catPhase == 2 ? 1.2f : 1.0f;
+        int n = (int) (clock / (beat * 0.85f)); // the number of the beat being played
+        boolean now = clock < passed * 1.5f || every(passed, beat);
+        float speed = catPhase == 1 ? 95 : catPhase == 2 ? 120 : 140;
+        float wide = bx1 - bx0, high = by1 - by0;
+
+        // the box: narrower, then wandering
+        float cx = 180, cy = 365, hw = 140, hh = 95;
+        if (catPhase == 2) {
+            hw = game == 0 ? 95 : 120;
+            if (game == 2) cx = 180 + (float) Math.sin(clock * 0.9f) * 30;
+        } else if (catPhase == 3) {
+            hw = 90 + (float) Math.sin(clock * 1.3f) * 20;
+            hh = 80 + (float) Math.cos(clock * 1.1f) * 14;
+            cx = 180 + (float) Math.sin(clock * 0.8f) * 45;
         }
-        if (angry && every(passed, 0.9f)) shot(PAWN, 55 + random.nextInt(250), 272, 0, 95);
+        float ease = Math.min(1, passed * 4);
+        bx0 += (cx - hw - bx0) * ease;
+        bx1 += (cx + hw - bx1) * ease;
+        by0 += (cy - hh - by0) * ease;
+        by1 += (cy + hh - by1) * ease;
+        soulX = Math.max(bx0 + 9, Math.min(bx1 - 9, soulX));
+        soulY = Math.max(by0 + 9, Math.min(by1 - 9, soulY));
+        if (!now || clock > 8.6f) return;
+
+        float way = bx0 + 40 + (wide - 80) * WAYS[n % WAYS.length];
+        float gap = catPhase == 1 ? 66 : catPhase == 2 ? 56 : 48;
+        float row = by0 + high * (n % 3 == 0 ? 0.25f : n % 3 == 1 ? 0.5f : 0.75f);
+        float column = bx0 + wide * (n % 3 == 0 ? 0.3f : n % 3 == 1 ? 0.7f : 0.5f);
+        boolean left = n % 2 == 0;
+        if (game == 0) {
+            // walls with a way through; later a blue or orange sheet between them
+            if (catPhase == 1 || n % 2 == 0) passage(way, gap, speed);
+            else sweep(n % 4 == 1, n % 4 == 1 ? 1 : 2, speed + 30);
+        } else if (game == 1) {
+            // stand, run, stand, run
+            sweep(left, n % 2 == 0 ? 1 : 2, speed + 25);
+            if (catPhase >= 2 && n % 2 == 1) eyes(left ? bx0 - 14 : bx1 + 14, row, left ? 0 : Math.PI, 0.9f);
+            if (catPhase == 3 && n % 3 == 2) passage(way, 60, speed);
+        } else {
+            // her eyes: along a row, then a column, then both, then across the corners
+            eyes(left ? bx0 - 14 : bx1 + 14, row, left ? 0 : Math.PI, 0.95f);
+            if (catPhase >= 2) eyes(column, by0 - 14, Math.PI / 2, 0.95f);
+            if (catPhase == 3 && n % 2 == 1) {
+                eyes(bx0 - 6, by0 - 6, Math.atan2(high, wide), 0.95f);
+                if (n % 4 == 3) sweep(left, 1, speed);
+            }
+        }
+    }
+
+    private boolean moving() {
+        return movedAt >= 0 && time - movedAt < 0.15f;
     }
 
     private void attack(float passed) {
@@ -957,6 +1025,19 @@ final class Game extends View {
             if (s.look == 6) {
                 s.warn -= passed;
                 touched = s.warn <= 0 && soulX > s.x && soulX < s.x + s.w && soulY > s.y && soulY < s.y + s.h;
+            } else if (s.look == 8) {
+                s.x += s.vx * passed;
+                s.y += s.vy * passed;
+                boolean over = soulX + 5 > s.x && soulX - 5 < s.x + s.w && soulY + 5 > s.y && soulY - 5 < s.y + s.h
+                        && soulY > by0 && soulY < by1;
+                touched = over && (s.tone == 0 || s.tone == 1 && moving() || s.tone == 2 && !moving());
+            } else if (s.look == 9) {
+                s.warn -= passed;
+                double sin = Math.sin(s.angle), cos = Math.cos(s.angle);
+                double off = Math.abs(-sin * (soulX - s.x) + cos * (soulY - s.y));
+                double along = cos * (soulX - s.x) + sin * (soulY - s.y);
+                if (s.warn <= 0 && s.warn + passed > 0) shake = 0.15f;
+                touched = s.warn <= 0 && off < 16 && along > 0;
             } else if (s.look == 7) {
                 if (Math.hypot(s.x - soulX, s.y - soulY) < 15) {
                     int back = 4 + level();
@@ -998,7 +1079,7 @@ final class Game extends View {
                 burst(soulX, soulY, RED, 14);
                 number(soulX, soulY - 10, "-" + cost, RED);
             }
-            if (s.life <= 0 || s.x < 20 || s.x > 340 || s.y > 480 || s.y < 250) shots.remove(i);
+            if (s.life <= 0 || s.look < 8 && (s.x < 20 || s.x > 340 || s.y > 480 || s.y < 250)) shots.remove(i);
         }
         if (hp <= 0) {
             mode = DEAD;
@@ -1397,9 +1478,49 @@ final class Game extends View {
         fill(c, 90, top + 202, 90 + 180f * Math.max(0, foeHp) / HP[foe], top + 210, GREEN);
 
         if (mode == DODGE) {
-            box(c, 40, 270, 320, 460, boss() && foeHp < HP[foe] / 2 ? RED : WHITE);
+            box(c, bx0, by0, bx1, by1, boss() && foeHp < HP[foe] / 2 ? RED : WHITE);
             for (Shot s : shots) {
-                if (s.look == 6) {
+                if (s.look == 8) {
+                    int tone = s.tone == 0 ? 0xFFFFFFFF : s.tone == 1 ? 0xFF35A7FF : 0xFFFF9D2E;
+                    float l = Math.max(bx0, s.x), r = Math.min(bx1, s.x + s.w), t = Math.max(by0, s.y),
+                            b = Math.min(by1, s.y + s.h);
+                    if (r <= l || b <= t) continue;
+                    fill(c, l, t, r, b, 0x66000000 | tone & 0xFFFFFF);
+                    c.save();
+                    c.clipRect(l, t, r, b);
+                    if (s.w >= s.h) {
+                        for (float at = s.x; at < s.x + s.w; at += 13) piece(c, PAWN, at, s.y + 1, 1, tone);
+                    } else {
+                        for (float at = s.y; at < s.y + s.h; at += 13) piece(c, PAWN, s.x + 3, at, 1, tone);
+                    }
+                    c.restore();
+                } else if (s.look == 9) {
+                    float cos = (float) Math.cos(s.angle), sin = (float) Math.sin(s.angle);
+                    c.save();
+                    c.clipRect(bx0 - 24, by0 - 24, bx1 + 24, by1 + 24);
+                    paint.setStrokeCap(Paint.Cap.BUTT);
+                    if (s.warn > 0) {
+                        paint.setStrokeWidth(2);
+                        paint.setColor((int) (time * 14) % 2 == 0 ? 0xCCFF4D6A : 0x66FF4D6A);
+                        c.drawLine(s.x, s.y, s.x + cos * 420, s.y + sin * 420, paint);
+                    } else {
+                        float swell = Math.max(0.2f, Math.min(1, s.life / s.fire * 1.6f));
+                        paint.setStrokeWidth(30 * swell);
+                        paint.setColor(0xAAB05CFF);
+                        c.drawLine(s.x, s.y, s.x + cos * 420, s.y + sin * 420, paint);
+                        paint.setStrokeWidth(14 * swell);
+                        paint.setColor(WHITE);
+                        c.drawLine(s.x, s.y, s.x + cos * 420, s.y + sin * 420, paint);
+                    }
+                    if (boss != null) {
+                        c.drawBitmap(boss, null, new RectF(s.x - 17, s.y - 17, s.x + 17, s.y + 17), paint);
+                        paint.setColor(s.warn > 0 ? 0xFFFF4D6A : WHITE);
+                        float glow = s.warn > 0 ? 1.5f + Math.max(0, 1 - s.warn) * 2 : 4;
+                        c.drawCircle(s.x - 6, s.y + 1, glow, paint);
+                        c.drawCircle(s.x + 6, s.y + 1, glow, paint);
+                    }
+                    c.restore();
+                } else if (s.look == 6) {
                     if (s.warn > 0) {
                         paint.setStyle(Paint.Style.STROKE);
                         paint.setStrokeWidth(2);
@@ -1427,9 +1548,9 @@ final class Game extends View {
                 }
             }
             if (hurt <= 0 || (int) (hurt * 12) % 2 == 0) {
-                paint.setColor(0x334FE3FF);
+                paint.setColor(foe == CAT ? 0x33FF4D6A : 0x334FE3FF);
                 c.drawCircle(soulX, soulY, 13 + (float) Math.sin(time * 8) * 2, paint);
-                paw(c, soulX, soulY, 8, CYAN);
+                paw(c, soulX, soulY, 8, foe == CAT ? RED : CYAN);
             }
         } else {
             box(c, 14, 270, 346, 460, WHITE);
@@ -1652,8 +1773,9 @@ final class Game extends View {
         if (mode == DODGE) {
             // the soul moves as the finger does, so the finger need not cover it
             if (action == MotionEvent.ACTION_MOVE) {
-                soulX = Math.max(49, Math.min(311, soulX + (tx - lastX) * 1.3f));
-                soulY = Math.max(279, Math.min(451, soulY + (ty - lastY) * 1.3f));
+                if (Math.hypot(tx - lastX, ty - lastY) > 0.6f) movedAt = time;
+                soulX = Math.max(bx0 + 9, Math.min(bx1 - 9, soulX + (tx - lastX) * 1.3f));
+                soulY = Math.max(by0 + 9, Math.min(by1 - 9, soulY + (ty - lastY) * 1.3f));
             }
             lastX = tx;
             lastY = ty;

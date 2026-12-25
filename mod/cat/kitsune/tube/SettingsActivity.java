@@ -816,13 +816,19 @@ public final class SettingsActivity extends Activity {
             for (int i = 0; i < all.length; i++) {
                 org.json.JSONObject one = given.optJSONObject(i);
                 String handle = one.optString("handle"), name = one.optString("name");
-                int index = Math.max(0, Badges.index(one.optString("kind")));
+                String[] worn = one.optString("kind").split(",");
+                int index = Math.max(0, Badges.index(worn[0]));
+                StringBuilder titles = new StringBuilder();
+                for (String kind : worn) {
+                    if (Badges.index(kind) < 0) continue;
+                    titles.append(titles.length() == 0 ? "" : ", ").append(Badges.TITLES[Badges.index(kind)]);
+                }
                 ImageView picture = new ImageView(this);
                 picture.setImageBitmap(Badges.picture(this, index));
                 picture.setLayoutParams(new LinearLayout.LayoutParams(px(36), px(36)));
                 all[i] = row("star", "@" + handle,
-                        Badges.TITLES[index] + (name.isEmpty() ? "" : " · " + name), picture,
-                        () -> new Sheet(this).setTitle("Забрать значок у @" + handle + "?")
+                        titles + (name.isEmpty() ? "" : " · " + name), picture,
+                        () -> new Sheet(this).setTitle("Забрать все значки у @" + handle + "?")
                                 .setPositiveButton("Забрать", (d, w) -> {
                                     try {
                                         adminCall("revoke", new org.json.JSONObject().put("handle", handle), key,

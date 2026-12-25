@@ -38,8 +38,8 @@ public final class Badges {
     private static final long EVERY = 30L * 60 * 1000;
     private static final String SERVER = "https://kitsutube.sonic-nurali.workers.dev";
 
-    // handle (lower case) -> kind, and the channel's name -> kind
-    private static volatile Map<String, String> handles = new HashMap<>(), names = new HashMap<>();
+    // handle (lower case) -> its kinds, up to four, and the channel's name -> the same
+    private static volatile Map<String, int[]> handles = new HashMap<>(), names = new HashMap<>();
     private static final Bitmap[] pictures = new Bitmap[KINDS.length];
     private static volatile boolean on = true;
     private static long asked = -EVERY;
@@ -80,11 +80,11 @@ public final class Badges {
         if (text == null) return false;
         try {
             JSONArray all = new JSONObject(text).getJSONArray("badges");
-            Map<String, String> byHandle = new HashMap<>(), byName = new HashMap<>();
+            Map<String, int[]> byHandle = new HashMap<>(), byName = new HashMap<>();
             for (int i = 0; i < all.length(); i++) {
                 JSONObject one = all.getJSONObject(i);
-                String kind = one.getString("k");
-                if (index(kind) < 0) continue;
+                int[] kind = kinds(one);
+                if (kind.length == 0) continue;
                 byHandle.put(one.getString("h").toLowerCase(Locale.ROOT), kind);
                 String name = one.optString("n", "");
                 if (name.length() >= 3) byName.put(name, kind);
@@ -95,6 +95,18 @@ public final class Badges {
         } catch (Exception broken) {
             return false;
         }
+    }
+
+    /** "ks" lists all of a channel's badges; "k", the first of them, is what older lists have. */
+    private static int[] kinds(JSONObject one) {
+        JSONArray all = one.optJSONArray("ks");
+        int[] found = new int[4];
+        int n = 0;
+        for (int i = 0; i < (all == null ? 1 : all.length()) && n < 4; i++) {
+            int kind = index(all == null ? one.optString("k") : all.optString(i));
+            if (kind >= 0) found[n++] = kind;
+        }
+        return java.util.Arrays.copyOf(found, n);
     }
 
     /** The next look at the screen takes the list again. */
@@ -140,7 +152,7 @@ public final class Badges {
             int stop = i + 1;
             while (stop < end && isHandle(text.charAt(stop))) stop++;
             if (stop - i < 4) continue;
-            String kind = handles.get(text.subSequence(i + 1, stop).toString().toLowerCase(Locale.ROOT));
+            int[] kind = handles.get(text.subSequence(i + 1, stop).toString().toLowerCase(Locale.ROOT));
             if (kind == null) continue;
             if (with == null) with = new SpannableStringBuilder(text);
             put(c, with, stop, kind);
@@ -151,7 +163,7 @@ public final class Badges {
         int stop = gap > 0 && gap <= 60 ? gap : (line.length() <= 60 ? line.length() : -1);
         if (stop < 0) return null;
         String name = line.substring(0, stop).trim();
-        String kind = names.get(name);
+        int[] kind = names.get(name);
         if (kind == null) return null;
         with = new SpannableStringBuilder(text);
         put(c, with, start + line.indexOf(name) + name.length(), kind);
@@ -205,11 +217,13 @@ public final class Badges {
         return Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-';
     }
 
-    private static void put(Context c, SpannableStringBuilder text, int at, String kind) {
-        int which = index(kind);
-        // a no-break space, then the one character the badge is drawn in place of
-        text.insert(at, "\u00A0\uFFFC");
-        text.setSpan(new Badge(c, which), at + 1, at + 2, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+    private static void put(Context c, SpannableStringBuilder text, int at, int[] kinds) {
+        // a no-break space, then one character for each badge to be drawn in place of
+        text.insert(at, "\u00A0");
+        for (int i = 0; i < kinds.length; i++) {
+            text.insert(at + 1 + i, "\uFFFC");
+            text.setSpan(new Badge(c, kinds[i]), at + 1 + i, at + 2 + i, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
     }
 
     /** Drawn in the text, a little taller than the letters. */

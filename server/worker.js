@@ -4,6 +4,8 @@
 // handle with the kind of badge it was given. No accounts, no addresses.
 
 const KINDS = ["creator", "friend", "supporter", "tester", "helper", "player"];
+// a channel may wear several at once; its row keeps them as "kind,kind"
+const WORN = 4;
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUESTS = 3; // with the host, four
@@ -159,16 +161,30 @@ async function admin(request, env, url) {
     if (!handle) return no(400, "не похоже на юзернейм канала");
     if (!KINDS.includes(value.kind)) return no(400, "неизвестный значок");
     const count = (await db.prepare("SELECT COUNT(*) AS n FROM badges").first()).n;
-    const had = await db.prepare("SELECT name FROM badges WHERE handle = ?").bind(handle).first();
+    const had = await db.prepare("SELECT name, kind FROM badges WHERE handle = ?").bind(handle).first();
     if (!had && count >= 2000) return no(503, "слишком много значков");
+    const worn = had ? had.kind.split(",") : [];
+    if (!worn.includes(value.kind)) {
+      if (worn.length >= WORN) return no(400, "у канала уже " + WORN + " значка, сначала уберите один");
+      worn.push(value.kind);
+    }
     const name = had && had.name ? had.name : await channelName(handle);
     await db.prepare("INSERT OR REPLACE INTO badges (handle, kind, name, granted) VALUES (?, ?, ?, ?)")
-      .bind(handle, value.kind, name, Date.now()).run();
+      .bind(handle, worn.join(","), name, Date.now()).run();
     return json({ handle });
   }
   if (what === "revoke") {
     const handle = handleOf(value.handle);
     if (!handle) return no(400, "handle");
+    // one kind when it is named, otherwise all of them
+    if (value.kind) {
+      const had = await db.prepare("SELECT kind FROM badges WHERE handle = ?").bind(handle).first();
+      const left = had ? had.kind.split(",").filter((k) => k !== value.kind) : [];
+      if (left.length) {
+        await db.prepare("UPDATE badges SET kind = ? WHERE handle = ?").bind(left.join(","), handle).run();
+        return json({});
+      }
+    }
     await db.prepare("DELETE FROM badges WHERE handle = ?").bind(handle).run();
     return json({});
   }
@@ -185,25 +201,26 @@ export default {
     // everyone's badges in one list: the phones never say whose they are looking for
     if (url.pathname === "/badges" && request.method === "GET") {
       const rows = (await db.prepare("SELECT handle, kind, name FROM badges").all()).results;
-      return new Response(JSON.stringify({ badges: rows.map((r) => ({ h: r.handle, k: r.kind, n: r.name })) }), {
+      return new Response(JSON.stringify({ badges: rows.map((r) => ({ h: r.handle, k: r.kind.split(",")[0], ks: r.kind.split(","), n: r.name })) }), {
         headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
       });
     }
-    // the mini game's prize: only the "player" badge, only for a channel that has none
+    // the mini game's prize: only the "player" badge, beside whatever the channel already wears
     if (url.pathname === "/claim" && request.method === "POST") {
       const handle = handleOf(((await body(request)) || {}).handle);
       if (!handle) return no(400, "не похоже на юзернейм канала");
-      if (await db.prepare("SELECT 1 FROM badges WHERE handle = ?").bind(handle).first()) {
-        return json({ told: "У этого канала уже есть значок" });
-      }
+      const had = await db.prepare("SELECT name, kind FROM badges WHERE handle = ?").bind(handle).first();
+      const worn = had ? had.kind.split(",") : [];
+      if (worn.includes("player")) return json({ told: "У этого канала этот значок уже есть" });
+      if (worn.length >= WORN) return json({ told: "У этого канала уже четыре значка" });
       // no addresses are kept, so the limits are for everyone together
-      const given = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(granted > ?), 0) AS lately FROM badges WHERE kind = 'player'")
+      const given = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(granted > ?), 0) AS lately FROM badges WHERE kind LIKE '%player%'")
         .bind(Date.now() - 60 * 60 * 1000).first();
       if (given.n >= 500) return no(503, "значки за игру закончились");
       if (given.lately >= 20) return no(429, "сейчас слишком много победителей, попробуйте через час");
-      const name = await channelName(handle);
-      await db.prepare("INSERT OR IGNORE INTO badges (handle, kind, name, granted) VALUES (?, 'player', ?, ?)")
-        .bind(handle, name, Date.now()).run();
+      const name = had && had.name ? had.name : await channelName(handle);
+      await db.prepare("INSERT OR REPLACE INTO badges (handle, kind, name, granted) VALUES (?, ?, ?, ?)")
+        .bind(handle, [...worn, "player"].join(","), name, Date.now()).run();
       return json({ told: "Готово! Значок появится в течение получаса" });
     }
     const [kind, id, extra] = url.pathname.split("/").filter(Boolean);
