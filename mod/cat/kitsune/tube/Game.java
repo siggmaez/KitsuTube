@@ -551,6 +551,7 @@ final class Game extends View {
             meow = "«Ты белыми. Ходи».";
             flash = 0.6f;
             mode = CHESS;
+            askFace();
         }, "* ЧЕТВЁРТЫЙ ЭТАП.", "* «Хватит драться. Настоящая\n  партия — вот она».",
                 "* «Поставь мне мат — и я\n  отпущу всех».",
                 "* Нажми фигуру, потом клетку.\n  Проиграешь — начнём снова.");
@@ -562,7 +563,12 @@ final class Game extends View {
         if (state == GameChess.WHITE_WON) {
             boolean killed = (solved & 1 << 13) != 0;
             mode = TALK;
-            say(() -> finish(killed), "* МАТ! Ты выиграл партию.", "* Mittens долго смотрит\n  на своего короля...");
+            say(() -> {
+            }, "* МАТ! Ты выиграл партию.");
+            // a moment to see the mate, then the edit starts by itself
+            editing = true;
+            music.stop();
+            postDelayed(() -> reel(() -> finish(killed)), 1200);
             return;
         }
         mode = TALK;
@@ -680,7 +686,6 @@ final class Game extends View {
         say(() -> {
             mode = WON;
             prefs.edit().putBoolean("saga_won", true).apply();
-            edit();
         }, told.toArray(new String[0]));
     }
 
@@ -1376,7 +1381,7 @@ final class Game extends View {
             screen(c, "ШАХ И МАТ", "Mittens побеждена.\nЗабери значок «Шах и мат»\nдля своего канала.",
                     "ЗАБРАТЬ БЕЙДЖ", "ИГРАТЬ ЗАНОВО");
             box(c, 60, top + 463, 300, top + 528, CYAN);
-            write(c, "СМОТРЕТЬ ЭДИТ", 180, top + 503, 17, CYAN, Paint.Align.CENTER);
+            write(c, "ПОВТОРИТЬ ЭДИТ", 180, top + 503, 17, CYAN, Paint.Align.CENTER);
         } else if (mode == DEAD) {
             screen(c, "КОНЕЦ?", "Не сдавайся, мышонок.\nБлюдце молока тебя ждёт.", "ЕЩЁ РАЗ", "ВЫЙТИ");
         } else if (mode == CHESS) {
@@ -1423,6 +1428,7 @@ final class Game extends View {
             held = -1;
             return true;
         }
+        if (editing) return true;
         if (mode == DODGE) {
             // the soul moves as the finger does, so the finger need not cover it
             if (action == MotionEvent.ACTION_MOVE) {
@@ -1456,7 +1462,8 @@ final class Game extends View {
         } else if (mode == MENU) {
             menu(tx, ty);
         } else if (mode == WON && ty > top + 463 && ty < top + 528) {
-            edit();
+            reel(() -> {
+            });
         } else if (ty > top + 315 && ty < top + 382) {
             if (mode == WON) claim();
             else {
@@ -1509,35 +1516,39 @@ final class Game extends View {
 
     private boolean editing;
 
-    /** The edit needs the winner's face: the channel is asked for once. */
-    private void edit() {
-        String known = prefs.getString("saga_handle", "");
-        if (!known.isEmpty()) {
-            reel(known);
-            return;
-        }
+    /** The edit wears the winner's face: the channel is asked for once, and fetched ahead of time. */
+    private void askFace() {
+        Context app = getContext().getApplicationContext();
+        if (GameEdit.picture(app).exists()) return;
         EditText name = new EditText(getContext());
         name.setHint("@юзернейм вашего канала");
         name.setSingleLine(true);
+        name.setText(prefs.getString("saga_handle", ""));
         new Sheet(getContext())
-                .setTitle("Ваша аватарка для эдита")
+                .setTitle("Ваша аватарка")
                 .setView(name)
-                .setPositiveButton("Смотреть", (d, w) -> reel(name.getText().toString().trim()))
-                .setNegativeButton("Без аватарки", (d, w) -> reel(""))
+                .setPositiveButton("Готово", (d, w) -> {
+                    String handle = name.getText().toString().trim();
+                    if (handle.isEmpty()) return;
+                    new Thread(() -> {
+                        if (GameEdit.fetch(app, handle)) {
+                            prefs.edit().putString("saga_handle", handle).apply();
+                        } else {
+                            post(() -> Toast.makeText(app, "Не получилось взять аватарку", Toast.LENGTH_LONG).show());
+                        }
+                    }, "kitsutube-face").start();
+                })
+                .setNegativeButton("Пропустить", null)
                 .show();
     }
 
-    private void reel(String handle) {
-        Context app = getContext().getApplicationContext();
+    private void reel(Runnable after) {
         editing = true;
         music.stop();
-        new Thread(() -> {
-            if (!handle.isEmpty()) {
-                if (GameEdit.fetch(app, handle)) prefs.edit().putString("saga_handle", handle).apply();
-                else GameEdit.picture(app).delete();
-            }
-            post(() -> GameEdit.play(getContext(), handle, () -> editing = false));
-        }, "kitsutube-edit").start();
+        GameEdit.play(getContext(), prefs.getString("saga_handle", ""), () -> {
+            editing = false;
+            after.run();
+        });
     }
 
     private void send(String handle) {
