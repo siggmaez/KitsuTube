@@ -101,7 +101,8 @@ public final class Layer {
     private static final String[][] OTHERS = {{"mittens", "MittensActivity"}, {"windows", "WindowsActivity"},
             {"kitsucraft", "KitsuCraftActivity"}, {"schema", "SchemaActivity"}, {"rainbow", "RainbowActivity"},
             {"neon", "NeonActivity"}, {"vicecity", "ViceCityActivity"}, {"diamond", "DiamondActivity"},
-            {"graffiti", "GraffitiActivity"}, {"newyear", "NewYearActivity"}};
+            {"graffiti", "GraffitiActivity"}, {"newyear", "NewYearActivity"},
+            {"claudetube", "ClaudeTubeActivity"}};
 
     /** An adaptive icon for each of them, made like YouTube's own, as new resources. */
     private static int[] others(ZipFile apk, TableBlock table) throws Exception {

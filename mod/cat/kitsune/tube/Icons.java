@@ -13,11 +13,11 @@ import android.graphics.drawable.Drawable;
 final class Icons {
 
     static final String[] NAMES = {"KitsuTube", "Mittens", "Windows", "KitsuCraft", "Схема", "Радуга", "Неон",
-            "Vice City", "Алмаз", "Граффити", "Новый год"};
+            "Vice City", "Алмаз", "Граффити", "Новый год", "ClaudeTube"};
     // the manifest's names (tooling/Layer.java): the first is the start itself, the rest are its aliases
     private static final String[] STARTS = {"StartActivity", "MittensActivity", "WindowsActivity",
             "KitsuCraftActivity", "SchemaActivity", "RainbowActivity", "NeonActivity",
-            "ViceCityActivity", "DiamondActivity", "GraffitiActivity", "NewYearActivity"};
+            "ViceCityActivity", "DiamondActivity", "GraffitiActivity", "NewYearActivity", "ClaudeTubeActivity"};
 
     private static ComponentName start(Context c, int icon) {
         return new ComponentName(c.getPackageName(), "cat.kitsune.tube." + STARTS[icon]);
