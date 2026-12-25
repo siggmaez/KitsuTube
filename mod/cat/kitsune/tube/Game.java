@@ -274,7 +274,8 @@ final class Game extends View {
         x = 5;
         y = 5;
         xp = Math.max(xp, 140);
-        flags |= 127;
+        // the six guards on the way; the seventh bit is Mittens herself, who must be there
+        flags = flags & ~64 | 63;
         solved &= ~(1 << 12 | 1 << 13);
         seen |= 1 << LAST;
         milk = Math.max(milk, 3);
@@ -1310,6 +1311,8 @@ final class Game extends View {
                     c.drawCircle(left + 16, above + 16, 19 + (float) Math.sin(time * 4) * 3, paint);
                     piece(c, guard, left + 4, above + 4 + (float) Math.sin(time * 3) * 2, 2, TINT[guard]);
                 } else if (tile == 'E' && boss != null) {
+                    // a picture takes the brush's transparency, and the floor leaves it faint
+                    paint.setColor(0xFFFFFFFF);
                     c.drawBitmap(boss, null, new RectF(left - 8, above - 12, left + 40, above + 36), paint);
                 }
             }
@@ -1487,6 +1490,7 @@ final class Game extends View {
         arena(c);
         if (foe == CAT && boss != null) {
             paint.setFilterBitmap(false);
+            paint.setColor(0xFFFFFFFF);
             c.drawBitmap(boss, null, new RectF(100 + shift, top + 4, 260 + shift, top + 164), paint);
         } else {
             float bob = (float) Math.sin(time * 3) * 4;
