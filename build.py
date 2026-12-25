@@ -330,6 +330,8 @@ def layer(sdk, base_path):
                          ("res/kitsutube/foreground.png", os.path.join(ROOT, "art", "foreground.png")),
                          ("res/kitsutube/background.png", os.path.join(ROOT, "art", "background.png")),
                                                   ("assets/kitsutube/badge_helper.png", os.path.join(ROOT, "art", "badge_helper.png")),
+                         ("assets/kitsutube/badge_player.png", os.path.join(ROOT, "art", "badge_player.png")),
+                         ("assets/kitsutube/game_boss.png", os.path.join(ROOT, "art", "game_boss.png")),
                          ("assets/kitsutube/badge_creator.png", os.path.join(ROOT, "art", "badge_creator.png")),
                          ("assets/kitsutube/badge_friend.png", os.path.join(ROOT, "art", "badge_friend.png")),
                          ("assets/kitsutube/badge_supporter.png", os.path.join(ROOT, "art", "badge_supporter.png")),

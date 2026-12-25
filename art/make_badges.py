@@ -80,10 +80,11 @@ if __name__ == "__main__":
         "supporter": badge((142, 68, 240, 255), False, False),
         "tester": badge((30, 170, 90, 255), False, False),
         "helper": badge((255, 138, 0, 255), False, False),
+        "player": badge((30, 136, 229, 255), False, False),
     }
     for name, image in out.items():
         image.save(os.path.join(HERE, "badge_%s.png" % name), optimize=True)
-    sheet = Image.new("RGB", (SIZE * 5 + 120, SIZE + 40), (24, 26, 30))
+    sheet = Image.new("RGB", (SIZE * 6 + 140, SIZE + 40), (24, 26, 30))
     for i, image in enumerate(out.values()):
         sheet.paste(image, (20 + i * (SIZE + 20), 20), image)
     sheet.save(os.path.join(HERE, "badges_preview.png"))

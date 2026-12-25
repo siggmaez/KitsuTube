@@ -3,7 +3,7 @@
 // position, a settings slot holds the mod's own switches, a badge is a channel
 // handle with the kind of badge it was given. No accounts, no addresses.
 
-const KINDS = ["creator", "friend", "supporter", "tester", "helper"];
+const KINDS = ["creator", "friend", "supporter", "tester", "helper", "player"];
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GUESTS = 3; // with the host, four
@@ -188,6 +188,23 @@ export default {
       return new Response(JSON.stringify({ badges: rows.map((r) => ({ h: r.handle, k: r.kind, n: r.name })) }), {
         headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
       });
+    }
+    // the mini game's prize: only the "player" badge, only for a channel that has none
+    if (url.pathname === "/claim" && request.method === "POST") {
+      const handle = handleOf(((await body(request)) || {}).handle);
+      if (!handle) return no(400, "не похоже на юзернейм канала");
+      if (await db.prepare("SELECT 1 FROM badges WHERE handle = ?").bind(handle).first()) {
+        return json({ told: "У этого канала уже есть значок" });
+      }
+      // no addresses are kept, so the limits are for everyone together
+      const given = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(granted > ?), 0) AS lately FROM badges WHERE kind = 'player'")
+        .bind(Date.now() - 60 * 60 * 1000).first();
+      if (given.n >= 500) return no(503, "значки за игру закончились");
+      if (given.lately >= 20) return no(429, "сейчас слишком много победителей, попробуйте через час");
+      const name = await channelName(handle);
+      await db.prepare("INSERT OR IGNORE INTO badges (handle, kind, name, granted) VALUES (?, 'player', ?, ?)")
+        .bind(handle, name, Date.now()).run();
+      return json({ told: "Готово! Значок появится в течение получаса" });
     }
     const [kind, id, extra] = url.pathname.split("/").filter(Boolean);
     const now = Date.now();

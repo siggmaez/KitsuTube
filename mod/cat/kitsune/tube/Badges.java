@@ -28,11 +28,12 @@ import java.util.Map;
 
 public final class Badges {
 
-    static final String[] KINDS = {"creator", "friend", "supporter", "tester", "helper"};
-    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер", "Тестер", "Помог с разработкой"};
+    static final String[] KINDS = {"creator", "friend", "supporter", "tester", "helper", "player"};
+    static final String[] TITLES = {"Создатель", "Друг создателя", "Саппортер", "Тестер", "Помог с разработкой", "Игрок"};
     static final String[] ABOUT = {"Тот, кто сделал KitsuTube. Иконка с короной",
             "Красная иконка", "Фиолетовая иконка", "Зелёная иконка: проверяет новые версии",
-            "Оранжевая иконка: помогал делать мод"};
+            "Оранжевая иконка: помогал делать мод",
+            "Синяя иконка: прошёл мини-игру"};
 
     private static final long EVERY = 30L * 60 * 1000;
     private static final String SERVER = "https://kitsutube.sonic-nurali.workers.dev";
@@ -94,6 +95,11 @@ public final class Badges {
         } catch (Exception broken) {
             return false;
         }
+    }
+
+    /** The next look at the screen takes the list again. */
+    static void forget() {
+        asked = -EVERY;
     }
 
     static int index(String kind) {
