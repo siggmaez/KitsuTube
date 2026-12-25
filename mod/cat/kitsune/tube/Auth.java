@@ -64,7 +64,12 @@ final class Auth {
 
     /** Opens the bot and waits until the person has pressed the buttons there. */
     static void login(Activity from, Runnable then) {
-        if (!enabled() || !progress.isEmpty() && waiting) return;
+        if (!enabled()) return;
+        if (waiting) {
+            // still waiting for the answer: take the person back to the bot
+            if (link != null) bot(from, link);
+            return;
+        }
         waiting = true;
         progress = "Открываю Telegram…";
         new Thread(() -> {
@@ -74,8 +79,8 @@ final class Auth {
                 Style.prefs(from).edit().putString("tg_poll", start[1])
                         .putString("tg_poll_until", String.valueOf(System.currentTimeMillis() + GIVE_UP)).apply();
                 note("link received, opening the bot");
-                from.runOnUiThread(() -> from.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(start[0]))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+                link = start[0];
+                from.runOnUiThread(() -> bot(from, start[0]));
                 await(from, then);
             } catch (IOException | RuntimeException broken) {
                 finish(from, then, "Не вышло: " + broken.getMessage());
@@ -93,6 +98,16 @@ final class Auth {
     }
 
     private static volatile boolean waiting;
+    private static volatile String link;
+
+    private static void bot(Activity from, String address) {
+        try {
+            from.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (android.content.ActivityNotFoundException none) {
+            android.widget.Toast.makeText(from, "Не нашлось, чем открыть Telegram", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
 
     private static void await(Activity from, Runnable then) {
         progress = "Жду подтверждения в боте";

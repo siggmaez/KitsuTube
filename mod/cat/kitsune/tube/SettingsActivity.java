@@ -77,6 +77,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private void open(int page) {
+        if (page == BADGES && !Auth.allows(this)) {
+            confirmed(() -> open(BADGES));
+            return;
+        }
         if (page != ADMIN) adminKey = null;
         where = page;
         scroll = null;
@@ -154,13 +158,38 @@ public final class SettingsActivity extends Activity {
 
     // ---------------------------------------------------------------- pages
 
+    /**
+     * Runs a function that needs a confirmed account; until it is confirmed, asks for that instead
+     * and leads to the bot, going on by itself once the person has answered there.
+     */
+    private void confirmed(Runnable what) {
+        if (Auth.allows(this)) {
+            what.run();
+            return;
+        }
+        new Sheet(this)
+                .setTitle("Нужно подтверждение")
+                .setMessage("Подтвердите свой аккаунт с помощью Telegram-бота")
+                .setPositiveButton("Открыть бота", (d, w) -> Auth.login(this, () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (Auth.verified(this)) {
+                        show(false);
+                        what.run();
+                    } else if (!Auth.progress.isEmpty()) {
+                        Toast.makeText(this, Auth.progress, Toast.LENGTH_LONG).show();
+                    }
+                }))
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
     /** A wide button to the mini game: Mittens on one side, the badge to be won on the other. */
     private View chess() {
         ImageView prize = new ImageView(this);
         prize.setImageBitmap(Badges.picture(this, Badges.index("player")));
         prize.setLayoutParams(new LinearLayout.LayoutParams(px(40), px(40)));
         LinearLayout button = (LinearLayout) row("play", "Шахматы Mittens", "Получить бейджик", prize,
-                () -> Game.open(this));
+                () -> confirmed(() -> Game.open(this)));
         button.setMinimumHeight(px(92));
         ImageView cat = (ImageView) button.getChildAt(0);
         try (java.io.InputStream in = getAssets().open("kitsutube/game_boss.png")) {
@@ -880,7 +909,8 @@ public final class SettingsActivity extends Activity {
     private void badges() {
         back("Значки");
         if (!Auth.allows(this)) {
-            group(row("lock", "Значки закрыты", "Подтвердите Telegram, и они появятся", null, () -> open(ACCOUNT)));
+            group(row("lock", "Значки закрыты", "Подтвердите Telegram, и они появятся", null,
+                    () -> confirmed(() -> show(false))));
         }
         group(flag("star", "Показывать значки", "Рядом с именем канала", "badges"));
         section("Какие бывают");
@@ -1042,7 +1072,7 @@ public final class SettingsActivity extends Activity {
             routes[i] = option("lock", Net.ROUTES[choice], Net.ROUTE_NOTES[choice] + (shut ? " · нужно подтвердить Telegram" : ""),
                     Net.route(this) == choice, () -> {
                 if (shut) {
-                    open(ACCOUNT);
+                    confirmed(this::again);
                     return;
                 }
                 if (choice == Net.OWN && Net.address(Net.proxy(this)) == null) {
