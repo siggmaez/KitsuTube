@@ -2,7 +2,7 @@
  * KitsuTube (GPL-3.0). "Шахматы Mittens": a little role-playing game of the mod's own.
  * Thirteen halls inside a chess board: talk, riddles, a piece guarding door after door, and
  * Mittens, who will not let the game end, in the last one (see GameStory).
- * Every fight can be won by force or ended kindly. Finishing it gives the "Игрок" badge.
+ * Every fight can be won by force or ended kindly. Finishing it gives the "Шах и мат" badge.
  */
 package cat.kitsune.tube;
 
@@ -62,12 +62,33 @@ final class Game extends View {
     private int mode = WORLD;
     private int foe = -1, foeHp, calm, list = -1, turn;
     private float aim, clock, hurt, soulX, soulY, lastX, lastY, shake;
+    private float time, flash, card;
+    private int hits, sum;
+    private static final int CHESS = 7;
+    private GameChess chess;
+    private int picked = -1;
+    private float botWait;
+    private String meow = "";
+
+    /** A spark, or a number that floats up. */
+    private static final class Bit {
+        float x, y, vx, vy, life, size;
+        int colour;
+        String text;
+    }
+
+    private final List<Bit> bits = new ArrayList<>();
 
     private static final int PAWN = 0, KNIGHT = 1, BISHOP = 2, ROOK = 3, QUEEN = 4, KING = 5, CAT = 6;
     private static final String[] FOES = {"Пешка Пенни", "Конь Гарцун", "Слон Косой", "Босс: Ладья Бастион",
-            "Босс: Ферзь Вельда", "Босс: Король Тихон", "Финальный босс: Mittens"};
-    private static final int[] HP = {28, 36, 44, 70, 90, 110, 160}, NEED = {2, 2, 2, 2, 3, 3, 4};
-    private static final int[] TINT = {0xFF9FE08A, 0xFFE0A060, 0xFF8FB8FF, 0xFFB0A8C8, 0xFFFF7AD0, 0xFFFFD84A};
+            "Босс: Ферзь Вельда", "Босс: Король Тихон", "Финальный босс: Mittens",
+            "Пешечный патруль", "Дикий конь", "Слон-бродяга", "Пешки-близнецы", "Шахматные часы"};
+    private static final int WILD = 7, TWINS = 10, CLOCK = 11;
+    private static final int[] SHAPE = {0, 1, 2, 3, 4, 5, 0, 0, 1, 2, 0, 6};
+    private static final int[] HP = {28, 36, 44, 130, 170, 220, 300, 22, 24, 26, 28, 32},
+            NEED = {2, 2, 2, 3, 4, 4, 5, 1, 1, 1, 1, 2};
+    private static final int[] TINT = {0xFF9FE08A, 0xFFE0A060, 0xFF8FB8FF, 0xFFB0A8C8, 0xFFFF7AD0, 0xFFFFD84A,
+            0xFFFFFFFF, 0xFFC8E86A, 0xFFFF8A65, 0xFF80DEEA, 0xFFCE93D8, 0xFFE6C9A0};
     // the first is looking; "+" marks what calms
     private static final String[][] ACTS = {
             {"Осмотреть", "+Подбодрить", "Толкнуть"},
@@ -76,7 +97,12 @@ final class Game extends View {
             {"Осмотреть", "Стучать по стене", "+Сделать рокировку"},
             {"Осмотреть", "+Похвалить корону", "Зайти с тыла", "+Поклониться"},
             {"Осмотреть", "Объявить шах", "+Предложить ничью", "+Поклониться"},
-            {"Осмотреть", "+Погладить", "+Предложить ничью", "Дать рыбку"}};
+            {"Осмотреть", "+Погладить", "+Предложить ничью", "Дать рыбку"},
+            {"Осмотреть", "+Скомандовать «вольно»", "Крикнуть"},
+            {"Осмотреть", "+Почесать за ухом", "Свистнуть"},
+            {"Осмотреть", "+Показать дорогу", "Дразнить"},
+            {"Осмотреть", "+Похвалить обоих", "Похвалить одного"},
+            {"Осмотреть", "+Остановить время", "Поторопить"}};
     private static final String[] LOOKS = {
             "* Пенни: АТК 3. Мечтает\n  дойти до конца доски.",
             "* Гарцун: АТК 3. Ходит\n  буквой Г. Сладкоежка.",
@@ -84,7 +110,12 @@ final class Game extends View {
             "* Бастион: АТК 4. Прямой\n  как башня. Ценит защиту.",
             "* Вельда: АТК 4. Ходит как\n  угодно. Любит почтение.",
             "* Тихон: АТК 4. Устал\n  от вечных шахов.",
-            "* Mittens: АТК 4. Улыбается.\n  За ней ни одной проигранной\n  партии."};
+            "* Mittens: АТК 4. Улыбается.\n  За ней ни одной проигранной\n  партии.",
+            "* Патруль: АТК 3. Марширует\n  без приказа уже сто лет.",
+            "* Дикий конь: АТК 3. Чешется.",
+            "* Бродяга: АТК 3. Заблудился\n  на своей же диагонали.",
+            "* Близнецы: АТК 3. Обидчивые.",
+            "* Часы: АТК 3. Тикают. Очень\n  не любят спешку."};
     private static final String[] HELLO = {"* Пешка Пенни встала\n  на твоём пути!",
             "* Конь Гарцун бьёт копытом!", "* Слон Косой смотрит искоса.",
             "* Ладья Бастион загородила\n  весь проход.", "* Ферзь Вельда поправляет\n  корону.",
@@ -92,7 +123,7 @@ final class Game extends View {
 
     private static final class Shot {
         float x, y, vx, vy, r, warn, w, h, life = 9;
-        int look; // 0-5 a chess piece, 6 a square or a lane that hurts
+        int look; // 0-5 a chess piece, 6 a square or a lane that hurts, 7 a crown to catch
         boolean bounce, rises, aims;
     }
 
@@ -259,6 +290,12 @@ final class Game extends View {
             held = -1;
             enter();
             save();
+            if (room > 0 && room < LAST) {
+                // something always lies in wait on the way
+                int wild = WILD + random.nextInt(FOES.length - WILD);
+                if (lines.isEmpty()) meet(wild);
+                else after = () -> meet(wild);
+            }
         } else if (tile == 'E') {
             meet(GameStory.GUARD[room]);
         } else if (plate && (solved & 1 << room) == 0) {
@@ -364,13 +401,27 @@ final class Game extends View {
         turn = 0;
         list = -1;
         shots.clear();
+        bits.clear();
+        held = -1;
         mode = TALK;
+        flash = 0.5f;
+        if (who == CAT && (solved & 1 << 12) != 0) {
+            // the fight is already behind: only the game of chess is left
+            foeHp = 0;
+            startChess();
+            return;
+        }
+        if (boss()) card = 1.8f;
         say(() -> mode = MENU, GameStory.HELLO[who]);
     }
 
     /** The name without "Босс:" before it. */
     private static String named(int who) {
         return FOES[who].substring(FOES[who].indexOf(':') + 1).trim();
+    }
+
+    private boolean boss() {
+        return foe >= ROOK && foe <= CAT;
     }
 
     private boolean kind() {
@@ -416,13 +467,15 @@ final class Game extends View {
 
     private void mercy(int which) {
         if (which == 1) {
-            if (foe >= ROOK) {
+            if (boss()) {
                 foeTurn("* От босса не убежать.");
                 return;
             }
-            // back a step, so the fight does not start again at once
-            x = Math.max(1, x - faceX);
-            y = Math.max(1, y - faceY);
+            // back a step, so a guard's fight does not start again at once
+            if (foe < WILD) {
+                x = Math.max(1, x - faceX);
+                y = Math.max(1, y - faceY);
+            }
             mode = WORLD;
             lines.clear();
             return;
@@ -436,33 +489,184 @@ final class Game extends View {
 
     private void strike(float where) {
         float miss = Math.abs(where - 0.5f) * 2;
-        int damage = Math.max(1, Math.round((1 - miss) * (14 + 3 * level())));
-        foeHp -= damage;
-        shake = 0.4f;
+        int damage = Math.max(1, Math.round((1 - miss) * (8 + 2 * level())));
+        sum += damage;
+        shake = 0.2f;
+        number(130 + hits * 50, top + 90, "-" + damage, miss < 0.2f ? YELLOW : WHITE);
+        burst(150 + hits * 30, top + 100, miss < 0.2f ? YELLOW : RED, miss < 0.2f ? 18 : 7);
+        if (++hits < 3) {
+            aim = 0;
+            return;
+        }
+        foeHp -= sum;
+        flash = 0.25f;
         if (foeHp <= 0) {
+            foeHp = 0;
             end(true);
             return;
         }
-        foeTurn("* Удар! " + damage + " урона."
-                + (foe == CAT && foeHp < HP[CAT] / 2 && foeHp + damage >= HP[CAT] / 2
-                ? "\n* Mittens перестала улыбаться." : ""));
+        calm = Math.max(0, calm - 1);
+        foeTurn("* Три удара! " + sum + " урона."
+                + (boss() && foeHp < HP[foe] / 2 && foeHp + sum >= HP[foe] / 2
+                ? "\n* " + named(foe) + " в ярости!" : ""));
+    }
+
+    private void number(float x, float y, String text, int colour) {
+        Bit b = new Bit();
+        b.x = x;
+        b.y = y;
+        b.vy = -38;
+        b.life = 0.9f;
+        b.text = text;
+        b.colour = colour;
+        bits.add(b);
+    }
+
+    private void burst(float x, float y, int colour, int many) {
+        for (int i = 0; i < many; i++) {
+            Bit b = new Bit();
+            double angle = random.nextDouble() * Math.PI * 2;
+            float speed = 30 + random.nextInt(110);
+            b.x = x;
+            b.y = y;
+            b.vx = (float) Math.cos(angle) * speed;
+            b.vy = (float) Math.sin(angle) * speed;
+            b.life = 0.3f + random.nextFloat() * 0.5f;
+            b.size = 2 + random.nextInt(4);
+            b.colour = colour;
+            bits.add(b);
+        }
+    }
+
+    // ------------------------------------------------------------ the game of chess
+
+    private void startChess() {
+        solved |= 1 << 12;
+        shots.clear();
+        mode = TALK;
+        say(() -> {
+            chess = new GameChess();
+            picked = -1;
+            botWait = 0;
+            meow = "«Ты белыми. Ходи».";
+            flash = 0.6f;
+            mode = CHESS;
+        }, "* ЧЕТВЁРТЫЙ ЭТАП.", "* «Хватит драться. Настоящая\n  партия — вот она».",
+                "* «Поставь мне мат — и я\n  отпущу всех».",
+                "* Нажми фигуру, потом клетку.\n  Проиграешь — начнём снова.");
+    }
+
+    private void moved() {
+        int state = chess.state();
+        if (state == GameChess.ON) return;
+        if (state == GameChess.WHITE_WON) {
+            boolean killed = (solved & 1 << 13) != 0;
+            mode = TALK;
+            say(() -> finish(killed), "* МАТ! Ты выиграл партию.", "* Mittens долго смотрит\n  на своего короля...");
+            return;
+        }
+        mode = TALK;
+        say(() -> {
+            chess = new GameChess();
+            picked = -1;
+            mode = CHESS;
+        }, state == GameChess.BLACK_WON ? "* «Мат! Мяу. Ещё разок?»" : "* «Ничья? Не считается.\n  Ещё разок».");
+    }
+
+    private void touchBoard(float tx, float ty) {
+        float upper = top + 112;
+        if (ty > upper + 372 && ty < upper + 424) {
+            chess = new GameChess();
+            picked = -1;
+            botWait = 0;
+            meow = "«Сначала так сначала».";
+            return;
+        }
+        int column = (int) Math.floor((tx - 12) / 42), row = (int) Math.floor((ty - upper) / 42);
+        if (!chess.white || column < 0 || column > 7 || row < 0 || row > 7) return;
+        int square = row * 8 + column;
+        if (picked >= 0 && chess.moves().contains(picked * 64 + square)) {
+            if (chess.board[square] != 0) burst(33 + column * 42, upper + 21 + row * 42, 0xFFB05CFF, 14);
+            chess.play(picked * 64 + square);
+            picked = -1;
+            botWait = 0.8f;
+            moved();
+        } else {
+            picked = chess.board[square] > 0 ? square : -1;
+        }
+    }
+
+    private static final String[] MEOWS = {"«Мур. Твой ход».", "«Хм-м... а вот так».", "«Не зевай, пищалка».",
+            "«Ой. Я так и хотела».", "«Лапка сама пошла».", "«Думаю... всё, придумала»."};
+
+    private void botMoves() {
+        int move = chess.choose(random);
+        if (move < 0) return;
+        float upper = top + 112;
+        if (chess.board[move % 64] != 0) {
+            burst(33 + move % 64 % 8 * 42, upper + 21 + move % 64 / 8 * 42, WHITE, 14);
+            shake = 0.2f;
+        }
+        chess.play(move);
+        meow = chess.check() ? "«Шах!»" : MEOWS[random.nextInt(MEOWS.length)];
+        moved();
+    }
+
+    private void drawBoard(Canvas c) {
+        float upper = top + 112;
+        if (boss != null) c.drawBitmap(boss, null, new RectF(14, top + 4, 94, top + 84), paint);
+        write(c, "ЭТАП 4: ПАРТИЯ", 224, top + 28, 17, YELLOW, Paint.Align.CENTER);
+        write(c, meow, 224, top + 62, 14, WHITE, Paint.Align.CENTER);
+        List<Integer> open = picked >= 0 ? chess.moves() : null;
+        for (int square = 0; square < 64; square++) {
+            float left = 12 + square % 8 * 42, above = upper + square / 8 * 42;
+            fill(c, left, above, left + 42, above + 42,
+                    square == picked ? AMBER : (square / 8 + square % 8) % 2 == 0 ? 0xFFB6ABD6 : 0xFF6A5E90);
+            int there = chess.board[square];
+            if (there != 0) {
+                piece(c, Math.abs(there) - 1, left + 3, above + 3, 3, there > 0 ? WHITE : 0xFF1C1228);
+            }
+            if (open != null && open.contains(picked * 64 + square)) {
+                paint.setColor(0xCC4FE3FF);
+                c.drawCircle(left + 21, above + 21, there != 0 ? 12 : 7, paint);
+            }
+        }
+        write(c, chess.white ? chess.check() ? "ШАХ! Спасай короля" : "Твой ход (белые)" : "Mittens думает...",
+                180, upper + 362, 15, chess.check() ? RED : WHITE, Paint.Align.CENTER);
+        box(c, 90, upper + 376, 270, upper + 420, AMBER);
+        write(c, "НАЧАТЬ СНАЧАЛА", 180, upper + 404, 14, AMBER, Paint.Align.CENTER);
     }
 
     private void end(boolean killed) {
+        shots.clear();
+        if (foe == CAT) {
+            // beaten or calmed, she still wants her game
+            if (killed) solved |= 1 << 13;
+            startChess();
+            return;
+        }
+        finish(killed);
+    }
+
+    private void finish(boolean killed) {
         int who = foe;
-        flags |= 1 << who;
+        if (who < WILD) flags |= 1 << who;
         shots.clear();
         List<String> told = new ArrayList<>();
+        int was = level();
         if (killed) {
             kills++;
-            int was = level();
-            xp += who >= ROOK ? 20 : 10;
+            xp += who >= WILD ? 5 : who >= ROOK ? 20 : 10;
             for (String line : GameStory.BEATEN[who]) told.add(line);
             told.add("* Ты получил опыт" + (level() > was ? ". УР " + level() + "!" : "."));
             if (level() > was) hp = most();
         } else {
             told.add("* Ты пощадил. " + named(who) + "\n  больше не сердится.");
             for (String line : GameStory.SPARED[who]) told.add(line);
+        }
+        if (who >= WILD && milk < 5 && random.nextBoolean()) {
+            milk++;
+            told.add("* Кто-то обронил молочко!\n  Теперь его " + milk + ".");
         }
         mode = TALK;
         if (who != CAT) {
@@ -476,6 +680,7 @@ final class Game extends View {
         say(() -> {
             mode = WON;
             prefs.edit().putBoolean("saga_won", true).apply();
+            edit();
         }, told.toArray(new String[0]));
     }
 
@@ -552,6 +757,13 @@ final class Game extends View {
     private void pattern(float passed) {
         // the arena is 40..320 across and 270..460 down
         boolean left = random.nextBoolean();
+        // a boss below half its health plays faster
+        float rage = boss() && foeHp < HP[foe] / 2 ? 0.75f : 1f;
+        // golden crowns: catch one to hurt back while dodging
+        if (every(passed, 2.1f)) {
+            Shot crown = shot(7, 60 + random.nextInt(240), 290 + random.nextInt(150), 0, 0);
+            crown.life = 2.2f;
+        }
         switch (foe) {
             case PAWN:
                 if (every(passed, 0.5f)) shot(PAWN, 55 + random.nextInt(250), 272, 0, 85).rises = turn > 1;
@@ -567,25 +779,59 @@ final class Game extends View {
                 }
                 break;
             case ROOK:
-                if (every(passed, 0.8f)) lane((int) (clock / 0.8f) % 2 == 0, 0.6f);
-                if (every(passed, 1.6f)) shot(ROOK, left ? 42 : 318, 450, left ? 130 : -130, 0);
+                if (every(passed, 0.62f * rage)) lane((int) (clock / (0.62f * rage)) % 2 == 0, 0.55f);
+                if (every(passed, 1.1f * rage)) shot(ROOK, left ? 42 : 318, 290 + random.nextInt(160), left ? 150 : -150, 0);
+                if (rage < 1 && every(passed, 1.3f)) fork(0.6f);
                 break;
             case QUEEN:
-                if (every(passed, 1.3f)) {
+                if (every(passed, 1.0f * rage)) {
                     float from = 70 + random.nextInt(220);
                     for (int i = 0; i < 8; i++) {
-                        double angle = i * Math.PI / 4 + turn * 0.4;
-                        shot(i % 2 == 0 ? QUEEN : PAWN, from, 300, (float) Math.cos(angle) * 85,
-                                (float) Math.sin(angle) * 85);
+                        double angle = i * Math.PI / 4 + clock * 0.7;
+                        shot(i % 2 == 0 ? QUEEN : PAWN, from, 300, (float) Math.cos(angle) * 100,
+                                (float) Math.sin(angle) * 100);
                     }
                 }
+                if (every(passed, 0.7f * rage)) throwAt(BISHOP, left ? 48 : 312, 276, 130);
+                if (rage < 1 && every(passed, 1.5f)) lane(left, 0.6f);
                 break;
             case KING:
-                if (every(passed, 1.5f)) wall(75);
-                if (every(passed, 3.5f)) {
+                if (every(passed, 1.15f * rage)) wall(92);
+                if (every(passed, 2.6f)) {
                     Shot s = shot(KING, 180, 280, 0, 30);
                     s.aims = true;
                     s.life = 3.2f;
+                }
+                if (every(passed, 1.6f * rage)) lane(false, 0.7f);
+                if (rage < 1 && every(passed, 0.9f)) fork(0.6f);
+                break;
+            case WILD:
+                if (every(passed, 0.55f)) shot(PAWN, left ? 44 : 316, 280 + random.nextInt(170), left ? 95 : -95, 0);
+                break;
+            case 8:
+                if (every(passed, 0.9f)) fork(0.65f);
+                if (every(passed, 1.3f)) throwAt(KNIGHT, left ? 48 : 312, 276, 95);
+                break;
+            case 9:
+                if (every(passed, 0.95f)) {
+                    Shot s = shot(BISHOP, 60 + random.nextInt(240), 280, left ? 75 : -75, 75);
+                    s.bounce = true;
+                    s.life = 3.5f;
+                }
+                break;
+            case TWINS:
+                if (every(passed, 0.8f)) {
+                    float line = 285 + random.nextInt(150);
+                    shot(PAWN, 44, line, 90, 0);
+                    shot(PAWN, 316, 730 - line, -90, 0);
+                }
+                break;
+            case CLOCK:
+                // the hands go round: a ray of pawns that turns
+                if (every(passed, 0.16f)) {
+                    double angle = clock * 1.5;
+                    shot(PAWN, 180, 365, (float) Math.cos(angle) * 105, (float) Math.sin(angle) * 105);
+                    if (clock < 0.4f) hurt = Math.max(hurt, 0.8f);
                 }
                 break;
             default:
@@ -595,8 +841,11 @@ final class Game extends View {
 
     /** Mittens has five games in turn, and past half her health plays them faster with pawns besides. */
     private void catAttack(float passed, boolean left) {
-        boolean angry = foeHp < HP[CAT] / 2;
-        float quick = angry ? 0.75f : 1f;
+        // three phases by her health; in the last one forks fall on top of everything
+        int phase = foeHp > HP[CAT] * 2 / 3 ? 1 : foeHp > HP[CAT] / 3 ? 2 : 3;
+        float quick = phase == 1 ? 0.9f : phase == 2 ? 0.75f : 0.62f;
+        boolean angry = phase > 1;
+        if (phase == 3 && every(passed, 1.25f)) fork(0.65f);
         switch ((turn - 1) % 5) {
             case 0: // a volley of every piece, each moving as it does
                 if (every(passed, 0.55f * quick)) {
@@ -657,6 +906,16 @@ final class Game extends View {
             if (s.look == 6) {
                 s.warn -= passed;
                 touched = s.warn <= 0 && soulX > s.x && soulX < s.x + s.w && soulY > s.y && soulY < s.y + s.h;
+            } else if (s.look == 7) {
+                if (Math.hypot(s.x - soulX, s.y - soulY) < 15) {
+                    int back = 4 + level();
+                    foeHp = Math.max(1, foeHp - back);
+                    number(180, top + 90, "-" + back, YELLOW);
+                    burst(s.x, s.y, YELLOW, 16);
+                    shots.remove(i);
+                    continue;
+                }
+                touched = false;
             } else {
                 if (s.aims) {
                     float dx = soulX - s.x, dy = soulY - s.y, far = Math.max(1, (float) Math.hypot(dx, dy));
@@ -680,16 +939,20 @@ final class Game extends View {
                 touched = Math.hypot(s.x - soulX, s.y - soulY) < s.r + 4;
             }
             if (touched && hurt <= 0) {
-                hp -= foe >= ROOK ? 4 : 3;
-                hurt = 1f;
-                shake = 0.25f;
+                int cost = boss() ? 5 : 3;
+                hp -= cost;
+                hurt = 0.9f;
+                shake = 0.3f;
+                flash = 0.18f;
+                burst(soulX, soulY, RED, 14);
+                number(soulX, soulY - 10, "-" + cost, RED);
             }
             if (s.life <= 0 || s.x < 20 || s.x > 340 || s.y > 480 || s.y < 250) shots.remove(i);
         }
         if (hp <= 0) {
             mode = DEAD;
             shots.clear();
-        } else if (clock > (foe >= QUEEN ? 7.5f : foe == ROOK ? 6.5f : 5.5f)) {
+        } else if (clock > (foe == CAT ? 10f : boss() ? 8.5f : 5.5f)) {
             mode = MENU;
             shots.clear();
         }
@@ -698,6 +961,17 @@ final class Game extends View {
     // ---------------------------------------------------------------- time
 
     private void tick(float passed) {
+        time += passed;
+        if (flash > 0) flash -= passed;
+        if (card > 0) card -= passed;
+        for (int i = bits.size() - 1; i >= 0; i--) {
+            Bit b = bits.get(i);
+            b.x += b.vx * passed;
+            b.y += b.vy * passed;
+            if (b.text == null) b.vy += 90 * passed;
+            if ((b.life -= passed) <= 0) bits.remove(i);
+        }
+        if (mode == CHESS && !chess.white && (botWait -= passed) <= 0) botMoves();
         if (!lines.isEmpty()) typed += passed * 40;
         if (hurt > 0) hurt -= passed;
         if (shake > 0) shake -= passed;
@@ -705,11 +979,13 @@ final class Game extends View {
             walkWait -= passed;
             if (walkWait <= 0) {
                 walkWait = 0.17f;
+                int fromX = x, fromY = y, fromRoom = room;
                 step(held == 0 ? -1 : held == 1 ? 1 : 0, held == 2 ? -1 : held == 3 ? 1 : 0);
+                if (room == fromRoom && (x != fromX || y != fromY)) burst(20 + fromX * 32, top + 46 + fromY * 32, GREY, 3);
             }
         }
         if (mode == AIM) {
-            aim += passed * 0.85f;
+            aim += passed * (1.15f + 0.25f * hits + (boss() ? 0.2f : 0));
             if (aim >= 1) strike(1);
         }
         if (mode == DODGE) {
@@ -780,7 +1056,9 @@ final class Game extends View {
             {" #  #  #  # ", " ## #  # ## ", " ########## ", "  ########  ", "  #k####k#  ", "  ########  ",
                     "   #oooo#   ", "    ####    ", "   ######   ", "  ########  ", " oooooooooo ", "############"},
             {"     ##     ", "   ######   ", "     ##     ", "  ## ## ##  ", " ########## ", " ##k####k## ",
-                    "  ########  ", "   oooooo   ", "   ######   ", "  ########  ", " oooooooooo ", "############"}};
+                    "  ########  ", "   oooooo   ", "   ######   ", "  ########  ", " oooooooooo ", "############"},
+            {"  ##    ##  ", " ####  #### ", "############", "#oooooooooo#", "#ok####k##o#", "#o##k##k##o#",
+                    "#ok##k####o#", "#o##o##o##o#", "#oooooooooo#", "#####oo#####", "############", " ##      ## "}};
 
     private void piece(Canvas c, int which, float left, float upper, float size, int colour) {
         String[] art = PIECES[which];
@@ -815,6 +1093,11 @@ final class Game extends View {
                     continue;
                 }
                 fill(c, left, above, left + 32, above + 32, (row + column) % 2 == 0 ? 0xFF2A2440 : 0xFF100E1A);
+                if (row == 5 && room != 8) {
+                    fill(c, left, above + 4, left + 32, above + 28, 0x55A02848);
+                    fill(c, left, above + 4, left + 32, above + 6, 0x88FFD84A);
+                    fill(c, left, above + 26, left + 32, above + 28, 0x88FFD84A);
+                }
                 if (tile == 'S') {
                     fill(c, left + 5, above + 18, left + 27, above + 26, GREY);
                     fill(c, left + 8, above + 16, left + 24, above + 20, WHITE);
@@ -859,7 +1142,10 @@ final class Game extends View {
                 }
             }
         }
-        sprite(c, MOUSE, 4 + x * 32, upper + y * 32, 4);
+        if (room != 8) trim(c, upper);
+        paint.setColor(0x55000000);
+        c.drawOval(new RectF(8 + x * 32, upper + y * 32 + 26, 32 + x * 32, upper + y * 32 + 33), paint);
+        sprite(c, MOUSE, 4 + x * 32, upper + y * 32 - (held >= 0 ? (int) (time * 10) % 2 * 3 : 0), 4);
 
         float words = upper + 362;
         if (!lines.isEmpty()) {
@@ -907,19 +1193,23 @@ final class Game extends View {
     }
 
     private void fight(Canvas c) {
-        float shift = shake > 0 ? (random.nextFloat() - 0.5f) * 8 : 0;
+        float shift = shake > 0 ? (random.nextFloat() - 0.5f) * 10 : 0;
+        floor(c);
         if (foe == CAT && boss != null) {
             paint.setFilterBitmap(false);
             c.drawBitmap(boss, null, new RectF(100 + shift, top + 4, 260 + shift, top + 164), paint);
         } else {
-            piece(c, foe, 120 + shift, top + 24, 10, TINT[foe]);
+            float bob = (float) Math.sin(time * 3) * 4;
+            paint.setColor(0x66000000);
+            c.drawOval(new RectF(125, top + 148, 235, top + 164), paint);
+            piece(c, SHAPE[foe], 120 + shift, top + 24 + bob, 10, TINT[foe]);
         }
         write(c, FOES[foe], 180, top + 192, 17, kind() ? YELLOW : WHITE, Paint.Align.CENTER);
         fill(c, 90, top + 202, 270, top + 210, 0xFF5A1826);
         fill(c, 90, top + 202, 90 + 180f * Math.max(0, foeHp) / HP[foe], top + 210, GREEN);
 
         if (mode == DODGE) {
-            box(c, 40, 270, 320, 460, WHITE);
+            box(c, 40, 270, 320, 460, boss() && foeHp < HP[foe] / 2 ? RED : WHITE);
             for (Shot s : shots) {
                 if (s.look == 6) {
                     if (s.warn > 0) {
@@ -932,12 +1222,27 @@ final class Game extends View {
                         fill(c, s.x + 2, s.y + 2, s.x + s.w - 2, s.y + s.h - 2, 0xFFFF4D6A);
                         if (s.w == s.h) piece(c, KNIGHT, s.x + 4, s.y + 4, 3, WHITE);
                     }
+                } else if (s.look == 7) {
+                    float pulse = 1 + (float) Math.sin(time * 12) * 0.15f;
+                    paint.setColor(0x55FFD84A);
+                    c.drawCircle(s.x, s.y, 14 * pulse, paint);
+                    fill(c, s.x - 8, s.y, s.x + 8, s.y + 6, YELLOW);
+                    for (int tooth = -1; tooth <= 1; tooth++) {
+                        fill(c, s.x + tooth * 6 - 2, s.y - 7, s.x + tooth * 6 + 2, s.y, YELLOW);
+                    }
                 } else {
                     float size = s.look == PAWN || s.r < 7 ? 1.3f : 1.7f;
+                    paint.setColor(0x40FFFFFF);
+                    c.drawCircle(s.x - s.vx * 0.05f, s.y - s.vy * 0.05f, s.r * 0.8f, paint);
+                    c.drawCircle(s.x - s.vx * 0.1f, s.y - s.vy * 0.1f, s.r * 0.5f, paint);
                     piece(c, s.look, s.x - 6 * size, s.y - 6 * size, size, foe == CAT ? WHITE : TINT[foe]);
                 }
             }
-            if (hurt <= 0 || (int) (hurt * 12) % 2 == 0) paw(c, soulX, soulY, 8, CYAN);
+            if (hurt <= 0 || (int) (hurt * 12) % 2 == 0) {
+                paint.setColor(0x334FE3FF);
+                c.drawCircle(soulX, soulY, 13 + (float) Math.sin(time * 8) * 2, paint);
+                paw(c, soulX, soulY, 8, CYAN);
+            }
         } else {
             box(c, 14, 270, 346, 460, WHITE);
             if (mode == AIM) {
@@ -945,7 +1250,7 @@ final class Game extends View {
                     fill(c, 30 + i * 37, 320, 32 + i * 37, 410, i == 4 ? YELLOW : 0xFF2E2A44);
                 }
                 fill(c, 30 + aim * 300 - 5, 305, 30 + aim * 300 + 5, 425, WHITE);
-                write(c, "Нажми, когда полоска в центре", 180, 446, 13, GREY, Paint.Align.CENTER);
+                write(c, "Удар " + (hits + 1) + " из 3: жми в центре", 180, 446, 13, GREY, Paint.Align.CENTER);
             } else if (mode == TALK && !lines.isEmpty()) {
                 write(c, shown(), 28, 305, 15, WHITE, Paint.Align.LEFT);
             } else if (list < 0) {
@@ -981,6 +1286,70 @@ final class Game extends View {
         return new String[] {"Пощадить", "Убежать"};
     }
 
+    /** A chess floor running away into the dark behind whoever stands there, and dust in the air. */
+    private void floor(Canvas c) {
+        float horizon = top + 100, near = 264;
+        int tint = foe == CAT ? 0xB05CFF : TINT[foe] & 0xFFFFFF;
+        float run = time * 0.8f % 2;
+        for (int row = 0; row < 7; row++) {
+            float a = (row + run % 1) / 7f, b = (row + 1 + run % 1) / 7f;
+            float ya = horizon + (near - horizon) * a * a, yb = Math.min(near, horizon + (near - horizon) * b * b);
+            float wide = 14 + 46 * a;
+            for (int column = -7; column <= 7; column++) {
+                if (((column + row + (int) run) & 1) != 0) continue;
+                float left = 180 + column * wide - wide / 2;
+                if (left > 360 || left + wide < 0) continue;
+                fill(c, Math.max(0, left), ya, Math.min(360, left + wide), yb, (int) (20 + 60 * a) << 24 | tint);
+            }
+        }
+        for (int i = 0; i < 24; i++) {
+            float x = (i * 67 + time * (6 + i % 5)) % 360, y = top + (i * 41 + (float) Math.sin(time + i) * 9) % 230;
+            fill(c, x, y, x + 2, y + 2, 0x55FFFFFF & (0x55000000 | tint));
+        }
+    }
+
+    /** Torches, a carpet, cobwebs and drifting dust over the hall. */
+    private void trim(Canvas c, float upper) {
+        for (int column : new int[] {2, 8}) {
+            float cx = 20 + column * 32, cy = upper + 14;
+            float flick = (float) Math.sin(time * 13 + column) * 2;
+            paint.setColor(0x22FF9D2E);
+            c.drawCircle(cx, cy, 34 + flick * 2, paint);
+            c.drawCircle(cx, cy, 18 + flick, paint);
+            fill(c, cx - 2, cy + 2, cx + 2, cy + 14, 0xFF7A5230);
+            fill(c, cx - 4, cy - 6 - flick, cx + 4, cy + 3, AMBER);
+            fill(c, cx - 2, cy - 3 - flick, cx + 2, cy + 3, YELLOW);
+        }
+        paint.setStrokeWidth(1);
+        paint.setColor(0x55FFFFFF);
+        for (int i = 1; i <= 3; i++) {
+            c.drawLine(36, upper + 32 + i * 9, 36 + i * 9, upper + 32, paint);
+            c.drawLine(36, upper + 32, 36 + 30 - i * 3, upper + 32 + i * 9, paint);
+        }
+        for (int i = 0; i < 18; i++) {
+            float x = 40 + (i * 53 + time * (4 + i % 4)) % 280;
+            float y = upper + 40 + (i * 37 + (float) Math.sin(time * 0.7f + i) * 12 + 300) % 280;
+            fill(c, x, y, x + 2, y + 2, 0x40FFF0C0);
+        }
+    }
+
+    /** What flies over everything: sparks, numbers, the flash and a boss's name card. */
+    private void overlay(Canvas c) {
+        for (Bit b : bits) {
+            if (b.text != null) write(c, b.text, b.x, b.y, 20, b.colour, Paint.Align.CENTER);
+            else fill(c, b.x, b.y, b.x + b.size, b.y + b.size, b.colour);
+        }
+        if (flash > 0) fill(c, 0, 0, 360, height, (int) (Math.min(0.5f, flash) * 200) << 24 | 0xFFFFFF);
+        if (card > 0 && foe >= 0) {
+            float slide = Math.max(0, card - 1.4f) * 900;
+            fill(c, 0, top + 196, 360, top + 262, 0xEE1A0A18);
+            fill(c, 0, top + 196, 360, top + 199, RED);
+            fill(c, 0, top + 259, 360, top + 262, RED);
+            write(c, foe == CAT ? "ФИНАЛЬНЫЙ БОСС" : "БОСС", 180 - slide, top + 224, 22, RED, Paint.Align.CENTER);
+            write(c, named(foe), 180 + slide, top + 250, 18, WHITE, Paint.Align.CENTER);
+        }
+    }
+
     private void screen(Canvas c, String title, String text, String main, String other) {
         write(c, title, 180, top + 120, 30, mode == DEAD ? RED : YELLOW, Paint.Align.CENTER);
         write(c, text, 180, top + 180, 15, WHITE, Paint.Align.CENTER);
@@ -1004,17 +1373,27 @@ final class Game extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setFilterBitmap(false);
         if (mode == WON) {
-            screen(c, "ШАХ И МАТ", "Mittens побеждена.\nЗабери значок «Игрок»\nдля своего канала.",
+            screen(c, "ШАХ И МАТ", "Mittens побеждена.\nЗабери значок «Шах и мат»\nдля своего канала.",
                     "ЗАБРАТЬ БЕЙДЖ", "ИГРАТЬ ЗАНОВО");
+            box(c, 60, top + 463, 300, top + 528, CYAN);
+            write(c, "СМОТРЕТЬ ЭДИТ", 180, top + 503, 17, CYAN, Paint.Align.CENTER);
         } else if (mode == DEAD) {
             screen(c, "КОНЕЦ?", "Не сдавайся, мышонок.\nБлюдце молока тебя ждёт.", "ЕЩЁ РАЗ", "ВЫЙТИ");
+        } else if (mode == CHESS) {
+            float jolt = shake > 0 ? (random.nextFloat() - 0.5f) * 6 : 0;
+            c.save();
+            c.translate(jolt, 0);
+            drawBoard(c);
+            c.restore();
         } else if (mode == WORLD) {
             world(c);
         } else if (foe >= 0) {
             fight(c);
         }
+        overlay(c);
         c.restore();
-        music.play(mode == WORLD || mode == WON || mode == DEAD ? GameMusic.WALK : GameMusic.FIGHT);
+        if (!editing) music.play(mode == WORLD || mode == WON || mode == DEAD ? GameMusic.WALK
+                : boss() ? GameMusic.BOSS : GameMusic.FIGHT);
         postInvalidateOnAnimation();
     }
 
@@ -1067,12 +1446,17 @@ final class Game extends View {
             return true;
         }
         if (action != MotionEvent.ACTION_DOWN) return true;
-        if (mode == AIM) {
+        if (card > 0.4f) return true;
+        if (mode == CHESS) {
+            touchBoard(tx, ty);
+        } else if (mode == AIM) {
             strike(aim);
         } else if (mode == TALK) {
             next();
         } else if (mode == MENU) {
             menu(tx, ty);
+        } else if (mode == WON && ty > top + 463 && ty < top + 528) {
+            edit();
         } else if (ty > top + 315 && ty < top + 382) {
             if (mode == WON) claim();
             else {
@@ -1093,6 +1477,8 @@ final class Game extends View {
             if (which == 0) {
                 list = -1;
                 aim = 0;
+                hits = 0;
+                sum = 0;
                 mode = AIM;
             } else {
                 list = list == which ? -1 : which;
@@ -1112,12 +1498,46 @@ final class Game extends View {
         EditText name = new EditText(getContext());
         name.setHint("@юзернейм вашего канала");
         name.setSingleLine(true);
+        name.setText(prefs.getString("saga_handle", ""));
         new Sheet(getContext())
-                .setTitle("Значок «Игрок»")
+                .setTitle("Значок «Шах и мат»")
                 .setView(name)
                 .setPositiveButton("Получить", (d, w) -> send(name.getText().toString().trim()))
                 .setNegativeButton("Отмена", null)
                 .show();
+    }
+
+    private boolean editing;
+
+    /** The edit needs the winner's face: the channel is asked for once. */
+    private void edit() {
+        String known = prefs.getString("saga_handle", "");
+        if (!known.isEmpty()) {
+            reel(known);
+            return;
+        }
+        EditText name = new EditText(getContext());
+        name.setHint("@юзернейм вашего канала");
+        name.setSingleLine(true);
+        new Sheet(getContext())
+                .setTitle("Ваша аватарка для эдита")
+                .setView(name)
+                .setPositiveButton("Смотреть", (d, w) -> reel(name.getText().toString().trim()))
+                .setNegativeButton("Без аватарки", (d, w) -> reel(""))
+                .show();
+    }
+
+    private void reel(String handle) {
+        Context app = getContext().getApplicationContext();
+        editing = true;
+        music.stop();
+        new Thread(() -> {
+            if (!handle.isEmpty()) {
+                if (GameEdit.fetch(app, handle)) prefs.edit().putString("saga_handle", handle).apply();
+                else GameEdit.picture(app).delete();
+            }
+            post(() -> GameEdit.play(getContext(), handle, () -> editing = false));
+        }, "kitsutube-edit").start();
     }
 
     private void send(String handle) {

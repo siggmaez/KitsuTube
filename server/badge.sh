@@ -15,7 +15,7 @@ echo "2) friend     Друг создателя"
 echo "3) supporter  Саппортер"
 echo "4) tester     Тестер"
 echo "5) helper     Помог с разработкой"
-echo "6) player     Игрок"
+echo "6) player     Шах и мат"
 echo "0) убрать значок"
 read -rp "Номер: " n
 kinds=(creator friend supporter tester helper player)

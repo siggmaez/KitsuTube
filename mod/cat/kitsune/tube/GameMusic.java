@@ -9,14 +9,15 @@ import android.media.AudioTrack;
 
 final class GameMusic {
 
-    static final int WALK = 0, FIGHT = 1;
+    static final int WALK = 0, FIGHT = 1, BOSS = 2;
     private static final int RATE = 22050;
     // notes in halftones from A3, -99 is a rest
     private static final int[][] TUNE = {
             {3, 7, 10, 7, 5, 8, 12, 8, 3, 7, 10, 15, 14, 10, 7, -99},
-            {12, 12, 15, 12, 17, 12, 15, 12, 10, 10, 13, 10, 15, 17, 19, 15}};
-    private static final int[][] BASS = {{-9, -7, -9, -2}, {0, 0, -4, -2}};
-    private static final int[] STEP = {RATE / 4, RATE / 7};
+            {12, 12, 15, 12, 17, 12, 15, 12, 10, 10, 13, 10, 15, 17, 19, 15},
+            {0, 12, 0, 13, 0, 15, 13, 12, 3, 15, 3, 16, 3, 19, 18, 15}};
+    private static final int[][] BASS = {{-9, -7, -9, -2}, {0, 0, -4, -2}, {-12, -12, -13, -9}};
+    private static final int[] STEP = {RATE / 4, RATE / 7, RATE / 9};
 
     private AudioTrack track;
     private int playing = -1;

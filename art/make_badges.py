@@ -73,6 +73,35 @@ def badge(colour, crowned, rim):
     return canvas.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def epx(im):
+    """Doubles pixel art, rounding off the stair steps and keeping every colour as it is."""
+    src = im.load()
+    w, h = im.size
+    out = Image.new("RGBA", (w * 2, h * 2))
+    dst = out.load()
+    at = lambda x, y: src[x, y] if 0 <= x < w and 0 <= y < h else (0, 0, 0, 0)
+    for y in range(h):
+        for x in range(w):
+            p, a, b, c, d = at(x, y), at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1)
+            dst[2 * x, 2 * y] = a if c == a and c != d and a != b else p
+            dst[2 * x + 1, 2 * y] = b if a == b and a != c and b != d else p
+            dst[2 * x, 2 * y + 1] = c if d == c and d != b and c != a else p
+            dst[2 * x + 1, 2 * y + 1] = d if b == d and b != a and d != c else p
+    return out
+
+
+def player():
+    """«Шах и мат»: the author's own pawn in a winter hat, drawn at 15 by 16, enlarged."""
+    art = Image.open(os.path.join(HERE, "badge_player_source.png")).convert("RGBA")
+    art = art.crop(art.getbbox())
+    for _ in range(4):
+        art = epx(art)
+    side = max(art.size)
+    square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    square.paste(art, ((side - art.width) // 2, (side - art.height) // 2))
+    return square.resize((SIZE, SIZE), Image.LANCZOS)
+
+
 if __name__ == "__main__":
     out = {
         "creator": badge((29, 29, 29, 255), True, True),
@@ -80,7 +109,7 @@ if __name__ == "__main__":
         "supporter": badge((142, 68, 240, 255), False, False),
         "tester": badge((30, 170, 90, 255), False, False),
         "helper": badge((255, 138, 0, 255), False, False),
-        "player": badge((30, 136, 229, 255), False, False),
+        "player": player(),
     }
     for name, image in out.items():
         image.save(os.path.join(HERE, "badge_%s.png" % name), optimize=True)
