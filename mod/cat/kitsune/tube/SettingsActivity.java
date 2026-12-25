@@ -30,7 +30,8 @@ public final class SettingsActivity extends Activity {
     private static final int HOME = 0, LOOK = 1, DESIGN = 2, THEME = 3, ACCENT = 4, FONT = 5,
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
-            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30;
+            NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30,
+            ALL_BADGES = 31;
     private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
     private static final String VERSION = Updates.VERSION;
@@ -61,7 +62,8 @@ public final class SettingsActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
-        else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS || where == WAVE ? LOOK : HOME);
+        else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS || where == WAVE ? LOOK
+                : where == ALL_BADGES ? BADGES : HOME);
     }
 
     @Override
@@ -82,6 +84,10 @@ public final class SettingsActivity extends Activity {
             return;
         }
         if (page != ADMIN) adminKey = null;
+        if (page == BADGES) {
+            myBadges = null;
+            myWords = "";
+        }
         where = page;
         scroll = null;
         show(Style.prefs(this).getBoolean("motion", true));
@@ -112,6 +118,7 @@ public final class SettingsActivity extends Activity {
             case TYPING: typing(); break;
             case ICONS: icons(); break;
             case BADGES: badges(); break;
+            case ALL_BADGES: allBadges(); break;
             case ADMIN: admin(); break;
             case NET: net(); break;
             case PLUGINS: plugins(); break;
@@ -912,8 +919,119 @@ public final class SettingsActivity extends Activity {
             group(row("lock", "Значки закрыты", "Подтвердите Telegram, и они появятся", null,
                     () -> confirmed(() -> show(false))));
         }
-        group(flag("star", "Показывать значки", "Рядом с именем канала", "badges"));
-        section("Какие бывают");
+        group(flag("star", "Показывать значки", "Рядом с именем канала", "badges"),
+                go("info", "Все значки", "Какие бывают и за что даются", ALL_BADGES));
+        if (Auth.allows(this)) worn();
+    }
+
+    /** The server's answer about one's own badges (null: not had yet), and what went wrong. */
+    private org.json.JSONObject myBadges;
+    private String myWords = "";
+    private boolean askingMine;
+
+    /** Which of one's own badges are shown beside the name. */
+    private void worn() {
+        section("Мои значки в профиле");
+        final String handle = Style.prefs(this).getString("my_handle", Style.prefs(this).getString("saga_handle", ""));
+        View channel = row("group", "Мой канал", handle.isEmpty() ? "Укажите свой @юзернейм" : "@" + handle, null,
+                () -> typed("Ваш @юзернейм на YouTube", "@name", false, typedText -> {
+                    String name = typedText.trim().replaceFirst("^.*@", "").toLowerCase(java.util.Locale.ROOT);
+                    Style.prefs(this).edit().putString("my_handle", name).apply();
+                    myBadges = null;
+                    myWords = "";
+                    show(false);
+                }));
+        if (handle.isEmpty()) {
+            group(channel);
+            return;
+        }
+        if (myBadges == null) {
+            group(channel, row("info", myWords.isEmpty() ? "Загружаю…" : myWords,
+                    myWords.isEmpty() ? null : "Нажмите, чтобы повторить", null, () -> {
+                        myWords = "";
+                        show(false);
+                    }));
+            if (myWords.isEmpty()) askMine(handle, null);
+            return;
+        }
+        final org.json.JSONArray have = myBadges.optJSONArray("have"), shown = myBadges.optJSONArray("shown");
+        java.util.List<View> rows = new java.util.ArrayList<>();
+        rows.add(channel);
+        for (int i = 0; have != null && i < have.length(); i++) {
+            final String kind = have.optString(i);
+            int at = Badges.index(kind);
+            if (at < 0) continue;
+            boolean on = false;
+            for (int j = 0; shown != null && j < shown.length(); j++) on |= kind.equals(shown.optString(j));
+            rows.add(toggle("star", Badges.TITLES[at], on ? "Показывается" : "Скрыт", on, now -> {
+                org.json.JSONArray keep = new org.json.JSONArray();
+                for (int j = 0; shown != null && j < shown.length(); j++) {
+                    if (!kind.equals(shown.optString(j))) keep.put(shown.optString(j));
+                }
+                if (now) keep.put(kind);
+                if (keep.length() == 0) {
+                    Toast.makeText(this, "Хотя бы один значок должен остаться", Toast.LENGTH_LONG).show();
+                    show(false);
+                    return;
+                }
+                askMine(handle, keep);
+            }));
+        }
+        if (rows.size() == 1) {
+            rows.add(row("info", "У этого канала пока нет значков", "Как их получить, написано во «Все значки»",
+                    null, null));
+        }
+        group(rows.toArray(new View[0]));
+        note("Выбор видят все. Он закрепляется за вашим подтверждённым Telegram: другой аккаунт его не изменит. "
+                + "У других пользователей обновится в течение получаса.");
+    }
+
+    /** Asks the server for one's badges, or saves which of them to show. */
+    private void askMine(String handle, org.json.JSONArray keep) {
+        if (askingMine) return;
+        askingMine = true;
+        new Thread(() -> {
+            org.json.JSONObject answer = null;
+            String words = "";
+            try {
+                String code = Auth.grant(this, Auth.APP);
+                if (code == null) {
+                    words = "Подтвердите Telegram заново";
+                } else {
+                    org.json.JSONObject send = new org.json.JSONObject().put("code", code).put("handle", handle);
+                    if (keep != null) send.put("show", keep);
+                    answer = Cloud.call("POST", "/mine", send, null);
+                }
+            } catch (Cloud.Refused no) {
+                words = no.status == 403
+                        ? "Этот канал настраивает другой Telegram" : "Сервер отказал, проверьте @юзернейм";
+            } catch (Exception offline) {
+                words = "Нет связи с сервером";
+                android.util.Log.w("KitsuTube", "badges: " + offline);
+            }
+            final org.json.JSONObject got = answer;
+            final String said = words;
+            runOnUiThread(() -> {
+                askingMine = false;
+                if (got != null) {
+                    myBadges = got;
+                    if (keep != null) {
+                        Badges.forget();
+                        Badges.refresh(this);
+                    }
+                } else if (keep == null) {
+                    myWords = said;
+                } else {
+                    Toast.makeText(this, said, Toast.LENGTH_LONG).show();
+                }
+                if (!isFinishing() && !isDestroyed() && where == BADGES) show(false);
+            });
+        }, "kitsutube-mine").start();
+    }
+
+    private void allBadges() {
+        back("Все значки");
+        section("Какие бывают и за что даются");
         View[] kinds = new View[Badges.KINDS.length];
         for (int i = 0; i < kinds.length; i++) {
             ImageView picture = new ImageView(this);
@@ -923,7 +1041,7 @@ public final class SettingsActivity extends Activity {
         }
         group(kinds);
         note("Значки выдаёт создатель по юзернейму канала (@имя). Приложение раз в полчаса берёт общий список "
-                + "значков с сервера KitsuTube и ничего о вас не отправляет.");
+                + "значков с сервера KitsuTube.");
     }
 
     private void icons() {
@@ -1688,7 +1806,8 @@ public final class SettingsActivity extends Activity {
     /** A switch over one of the mod's own yes-or-no settings. */
     private View flag(String icon, String name, String note, String key) {
         // the looks are on unless switched off; everything added to them waits to be asked
-        boolean fallback = key.equals("pill") || key.equals("motion") || key.equals("cleanlinks");
+        boolean fallback = key.equals("pill") || key.equals("motion") || key.equals("cleanlinks")
+                || key.equals("badges");
         return toggle(icon, name, note, Style.prefs(this).getBoolean(key, fallback), on -> {
             Style.prefs(this).edit().putBoolean(key, on).apply();
             if (key.equals("amoled")) column.postDelayed(() -> show(false), 240);

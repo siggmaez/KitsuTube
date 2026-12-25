@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // the Telegram confirmation service, asked whose a one-use code is
+  "services": [{ "binding": "AUTH", "service": "kitsunet-badges" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "kitsutube", "database_id": "947d1b3f-2063-4d14-8c08-6ca6f970fd59" }
   ]

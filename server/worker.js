@@ -94,6 +94,40 @@ async function same(a, b) {
   return crypto.subtle.timingSafeEqual(one, two);
 }
 
+/**
+ * A channel's own choice of which of its badges to show. It belongs to the Telegram account
+ * that made it first, and one account has one channel. It can only hide: never add, never all.
+ */
+async function mine(request, env) {
+  const db = env.DB;
+  const value = (await body(request)) || {};
+  const handle = handleOf(value.handle);
+  if (!handle) return no(400, "handle");
+  if (typeof value.code !== "string" || !value.code) return no(401, "code");
+  // the confirmation service says whose the one-use code is
+  const answer = await env.AUTH.fetch("https://auth/tg/redeem", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: value.code, app: "kitsutube" }),
+  });
+  if (!answer.ok) return no(401, "code");
+  const who = String((await answer.json()).id);
+  const owner = await db.prepare("SELECT tg, hidden FROM shown WHERE handle = ?").bind(handle).first();
+  if (owner && owner.tg !== who) return no(403, "taken");
+  const row = await db.prepare("SELECT kind FROM badges WHERE handle = ?").bind(handle).first();
+  const have = row ? row.kind.split(",") : [];
+  let hidden = owner && owner.hidden ? owner.hidden.split(",") : [];
+  if (Array.isArray(value.show)) {
+    const show = have.filter((k) => value.show.includes(k));
+    if (!show.length) return no(400, "none");
+    hidden = have.filter((k) => !show.includes(k));
+    await db.batch([
+      db.prepare("DELETE FROM shown WHERE tg = ? AND handle <> ?").bind(who, handle),
+      db.prepare("INSERT OR REPLACE INTO shown (handle, tg, hidden) VALUES (?, ?, ?)").bind(handle, who, hidden.join(",")),
+    ]);
+  }
+  return json({ have, shown: have.filter((k) => !hidden.includes(k)) });
+}
+
 /** Hashes of Google accounts as the phone sends them: up to five, 64 hex digits each. */
 function hashes(value) {
   const list = Array.isArray(value.h) ? value.h : [];
@@ -186,6 +220,7 @@ async function admin(request, env, url) {
       }
     }
     await db.prepare("DELETE FROM badges WHERE handle = ?").bind(handle).run();
+    await db.prepare("DELETE FROM shown WHERE handle = ?").bind(handle).run();
     return json({});
   }
   return no(404, "not found");
@@ -200,11 +235,20 @@ export default {
 
     // everyone's badges in one list: the phones never say whose they are looking for
     if (url.pathname === "/badges" && request.method === "GET") {
-      const rows = (await db.prepare("SELECT handle, kind, name FROM badges").all()).results;
-      return new Response(JSON.stringify({ badges: rows.map((r) => ({ h: r.handle, k: r.kind.split(",")[0], ks: r.kind.split(","), n: r.name })) }), {
+      const rows = (await db.prepare(
+        "SELECT b.handle, b.kind, b.name, s.hidden FROM badges b LEFT JOIN shown s ON s.handle = b.handle").all()).results;
+      const list = rows.map((r) => {
+        const all = r.kind.split(",");
+        const hidden = r.hidden ? r.hidden.split(",") : [];
+        const left = all.filter((k) => !hidden.includes(k));
+        const ks = left.length ? left : all;
+        return { h: r.handle, k: ks[0], ks, n: r.name };
+      });
+      return new Response(JSON.stringify({ badges: list }), {
         headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
       });
     }
+    if (url.pathname === "/mine" && request.method === "POST") return mine(request, env);
     // the mini game's prize: only the "player" badge, beside whatever the channel already wears
     if (url.pathname === "/claim" && request.method === "POST") {
       const handle = handleOf(((await body(request)) || {}).handle);
