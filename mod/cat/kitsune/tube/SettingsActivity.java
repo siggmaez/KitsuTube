@@ -154,6 +154,27 @@ public final class SettingsActivity extends Activity {
 
     // ---------------------------------------------------------------- pages
 
+    /** A wide button to the mini game: Mittens on one side, the badge to be won on the other. */
+    private View chess() {
+        ImageView prize = new ImageView(this);
+        prize.setImageBitmap(Badges.picture(this, Badges.index("player")));
+        prize.setLayoutParams(new LinearLayout.LayoutParams(px(40), px(40)));
+        LinearLayout button = (LinearLayout) row("play", "Шахматы Mittens", "Получить бейджик", prize,
+                () -> Game.open(this));
+        button.setMinimumHeight(px(92));
+        ImageView cat = (ImageView) button.getChildAt(0);
+        try (java.io.InputStream in = getAssets().open("kitsutube/game_boss.png")) {
+            cat.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
+            cat.setPadding(px(2), px(2), px(2), px(2));
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(60), px(60));
+            at.rightMargin = px(16);
+            cat.setLayoutParams(at);
+        } catch (java.io.IOException missing) {
+            android.util.Log.w("KitsuTube", "chess button: " + missing);
+        }
+        return button;
+    }
+
     private void home() {
         hero("KitsuTube", "YouTube 21.35.448 · версия " + VERSION);
         section("Аккаунт");
@@ -161,6 +182,7 @@ public final class SettingsActivity extends Activity {
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
+        group(chess());
         java.util.List<Plugins.Shared> extra = Plugins.menuItems();
         if (!extra.isEmpty()) {
             section("От плагинов");
@@ -188,8 +210,6 @@ public final class SettingsActivity extends Activity {
                 go("star", "Значки", "Создатель, друзья, саппортеры, тестеры", BADGES),
                 go("lock", "Приватность", "Код на вход, чистые ссылки", PRIVACY),
                 go("star", "Фишки и комфорт", "Кот, защита экрана, точки", FUN),
-                row("play", "Шахматы Mittens", "Мини-игра: пройдите и получите значок", null,
-                        () -> Game.open(this)),
                 go("motion", "Итоги недели", "Сколько смотрели и пропустили", STATS),
                 go("folder", "Служебное", "Бэкап, обновления, диагностика", SERVICE),
                 go("info", "О проекте", "Версия, исходники и участники", ABOUT),
