@@ -85,7 +85,7 @@ final class Game extends View {
             "Пешечный патруль", "Дикий конь", "Слон-бродяга", "Пешки-близнецы", "Шахматные часы"};
     private static final int WILD = 7, TWINS = 10, CLOCK = 11;
     private static final int[] SHAPE = {0, 1, 2, 3, 4, 5, 0, 0, 1, 2, 0, 6};
-    private static final int[] HP = {28, 36, 44, 130, 170, 220, 300, 22, 24, 26, 28, 32},
+    private static final int[] HP = {42, 52, 64, 165, 215, 275, 375, 32, 36, 40, 42, 48},
             NEED = {2, 2, 2, 3, 4, 4, 5, 1, 1, 1, 1, 2};
     private static final int[] TINT = {0xFF9FE08A, 0xFFE0A060, 0xFF8FB8FF, 0xFFB0A8C8, 0xFFFF7AD0, 0xFFFFD84A,
             0xFFFFFFFF, 0xFFC8E86A, 0xFFFF8A65, 0xFF80DEEA, 0xFFCE93D8, 0xFFE6C9A0};
@@ -800,6 +800,8 @@ final class Game extends View {
     }
 
     private boolean every(float passed, float seconds) {
+        // everything comes a little more often than written
+        seconds *= 0.85f;
         return (int) (clock / seconds) != (int) ((clock - passed) / seconds);
     }
 
@@ -971,8 +973,8 @@ final class Game extends View {
                     s.vx = dx / far * 42;
                     s.vy = dy / far * 42;
                 }
-                s.x += s.vx * passed;
-                s.y += s.vy * passed;
+                s.x += s.vx * passed * (boss() ? 1.2f : 1.15f);
+                s.y += s.vy * passed * (boss() ? 1.2f : 1.15f);
                 if (s.bounce) {
                     if (s.x < 50 && s.vx < 0 || s.x > 310 && s.vx > 0) s.vx = -s.vx;
                     if (s.y < 280 && s.vy < 0 || s.y > 450 && s.vy > 0) s.vy = -s.vy;
@@ -988,9 +990,9 @@ final class Game extends View {
                 touched = Math.hypot(s.x - soulX, s.y - soulY) < s.r + 4;
             }
             if (touched && hurt <= 0) {
-                int cost = boss() ? 5 : 3;
+                int cost = boss() ? 6 : 4;
                 hp -= cost;
-                hurt = 0.9f;
+                hurt = 0.8f;
                 shake = 0.3f;
                 flash = 0.18f;
                 burst(soulX, soulY, RED, 14);
@@ -1112,12 +1114,30 @@ final class Game extends View {
     private void piece(Canvas c, int which, float left, float upper, float size, int colour) {
         String[] art = PIECES[which];
         int dark = 0xFF000000 | (colour & 0xFEFEFE) >> 1;
+        if (size >= 4) {
+            float edge = size * 0.45f;
+            for (int row = 0; row < art.length; row++) {
+                for (int column = 0; column < art[row].length(); column++) {
+                    if (art[row].charAt(column) == ' ') continue;
+                    fill(c, left + column * size - edge, upper + row * size - edge,
+                            left + (column + 1) * size + edge, upper + (row + 1) * size + edge, 0xFF0A0812);
+                }
+            }
+        }
         for (int row = 0; row < art.length; row++) {
             for (int column = 0; column < art[row].length(); column++) {
                 char tone = art[row].charAt(column);
                 if (tone == ' ') continue;
                 fill(c, left + column * size, upper + row * size, left + (column + 1) * size,
                         upper + (row + 1) * size, tone == 'k' ? 0xFF15131F : tone == 'o' ? dark : colour);
+                if (size >= 4 && tone == '#') {
+                    boolean lit = column == 0 || art[row].charAt(column - 1) == ' ';
+                    boolean shaded = column + 1 >= art[row].length() || art[row].charAt(column + 1) == ' ';
+                    if (lit || shaded) {
+                        fill(c, left + column * size, upper + row * size, left + (column + 0.5f) * size,
+                                upper + (row + 1) * size, lit ? 0x77FFFFFF : 0x55000000);
+                    }
+                }
             }
         }
     }
@@ -1132,9 +1152,7 @@ final class Game extends View {
                 // the maze is dark: only what is near can be seen
                 if (room == 8 && Math.abs(column - x) + Math.abs(row - y) > 3) continue;
                 if (tile == '#' || tile == 'c') {
-                    fill(c, left, above, left + 32, above + 32, 0xFF3B2F63);
-                    fill(c, left + 2, above + 2, left + 30, above + 14, 0xFF4E3F80);
-                    fill(c, left + 8, above + 18, left + 30, above + 30, 0xFF4E3F80);
+                    wall(c, left, above, column, row);
                     if (tile == 'c') {
                         fill(c, left + 14, above + 3, left + 17, above + 18, 0xFF000000);
                         fill(c, left + 17, above + 16, left + 20, above + 29, 0xFF000000);
@@ -1142,6 +1160,7 @@ final class Game extends View {
                     continue;
                 }
                 fill(c, left, above, left + 32, above + 32, (row + column) % 2 == 0 ? 0xFF2A2440 : 0xFF100E1A);
+                ground(c, left, above, column, row);
                 if (row == 5 && room != 8) {
                     fill(c, left, above + 4, left + 32, above + 28, 0x55A02848);
                     fill(c, left, above + 4, left + 32, above + 6, 0x88FFD84A);
@@ -1153,7 +1172,7 @@ final class Game extends View {
                     write(c, "*", left + 16, above + 16, 22, YELLOW, Paint.Align.CENTER);
                 } else if (tile == 'N') {
                     if (room == 10) sprite(c, OWL, left, above, 4);
-                    else sprite(c, OLD, left, above, 4);
+                    else sprite(c, OLD, left, above + (int) (time * 2) % 2 * 2, 4);
                 } else if (tile == 'p') {
                     fill(c, left + 9, above + 6, left + 23, above + 26, WHITE);
                     for (int line = 10; line < 24; line += 4) fill(c, left + 12, above + line, left + 20, above + line + 2, GREY);
@@ -1185,13 +1204,18 @@ final class Game extends View {
                     fish(c, left + 16, above + 16);
                 } else if (tile == 'E' && room < LAST) {
                     int guard = GameStory.GUARD[room];
-                    piece(c, guard, left + 4, above + 4, 2, TINT[guard]);
+                    paint.setColor(0x33000000 | TINT[guard] & 0xFFFFFF);
+                    c.drawCircle(left + 16, above + 16, 19 + (float) Math.sin(time * 4) * 3, paint);
+                    piece(c, guard, left + 4, above + 4 + (float) Math.sin(time * 3) * 2, 2, TINT[guard]);
                 } else if (tile == 'E' && boss != null) {
                     c.drawBitmap(boss, null, new RectF(left - 8, above - 12, left + 40, above + 36), paint);
                 }
             }
         }
-        if (room != 8) trim(c, upper);
+        if (room != 8) {
+            props(c, upper);
+            trim(c, upper);
+        }
         paint.setColor(0x55000000);
         c.drawOval(new RectF(8 + x * 32, upper + y * 32 + 26, 32 + x * 32, upper + y * 32 + 33), paint);
         sprite(c, MOUSE, 4 + x * 32, upper + y * 32 - (held >= 0 ? (int) (time * 10) % 2 * 3 : 0), 4);
@@ -1219,6 +1243,120 @@ final class Game extends View {
         write(c, "А", 280, pad + 10, 28, AMBER, Paint.Align.CENTER);
     }
 
+    /** Every hall is built of its own stone. */
+    private static final int[] STONE = {0xFF5A4378, 0xFF3F6B57, 0xFF7A4B36, 0xFF77603A, 0xFF4F5F7D, 0xFF3D5C8A,
+            0xFF6A5A48, 0xFF5E6068, 0xFF33304A, 0xFF83406E, 0xFF456A70, 0xFF8A6A24, 0xFF5B2E86};
+
+    /** The same number for the same tile every time, so cracks stay where they are. */
+    private int chance(int column, int row) {
+        int n = (column * 374761 + row * 668265 + room * 1442695) ^ 0x5bd1e995;
+        n = (n ^ n >>> 13) * 1274126177;
+        return (n ^ n >>> 16) >>> 1;
+    }
+
+    private static int shade(int colour, float by) {
+        int r = Math.min(255, (int) ((colour >> 16 & 255) * by)), g = Math.min(255, (int) ((colour >> 8 & 255) * by)),
+                b = Math.min(255, (int) ((colour & 255) * by));
+        return 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
+    /** Three courses of brick with lit tops, mortar between, here and there a crack or moss. */
+    private void wall(Canvas c, float left, float above, int column, int row) {
+        int stone = STONE[room];
+        fill(c, left, above, left + 32, above + 32, shade(stone, 0.45f));
+        for (int course = 0; course < 3; course++) {
+            float top2 = above + course * 11;
+            int shift = (course + row) % 2 == 0 ? 0 : 8;
+            for (float from = -16 + shift; from < 32; from += 16) {
+                float l = Math.max(0, from), r = Math.min(32, from + 15);
+                if (r <= l) continue;
+                float tone = 0.78f + chance(column * 7 + (int) from, row * 5 + course) % 30 / 100f;
+                fill(c, left + l, top2, left + r, Math.min(above + 32, top2 + 10), shade(stone, tone));
+                fill(c, left + l, top2, left + r, top2 + 2, shade(stone, tone * 1.3f));
+                fill(c, left + l, Math.min(above + 30, top2 + 8), left + r, Math.min(above + 32, top2 + 10),
+                        shade(stone, tone * 0.7f));
+            }
+        }
+        int luck = chance(column, row) % 12;
+        if (luck == 0) {
+            fill(c, left + 9, above + 6, left + 11, above + 15, 0xFF140F1F);
+            fill(c, left + 11, above + 13, left + 16, above + 15, 0xFF140F1F);
+            fill(c, left + 15, above + 15, left + 17, above + 22, 0xFF140F1F);
+        } else if (luck == 1) {
+            for (int i = 0; i < 9; i++) {
+                int spot = chance(column + i, row - i);
+                fill(c, left + spot % 26, above + 22 + spot / 31 % 8, left + spot % 26 + 4, above + 25 + spot / 31 % 8,
+                        0xBB4E8A52);
+            }
+        }
+    }
+
+    /** Grit, cracks, and the shadow a wall throws on the floor under it. */
+    private void ground(Canvas c, float left, float above, int column, int row) {
+        for (int i = 0; i < 4; i++) {
+            int spot = chance(column * 13 + i, row * 17 - i);
+            fill(c, left + spot % 30, above + spot / 37 % 30, left + spot % 30 + 2, above + spot / 37 % 30 + 2,
+                    i % 2 == 0 ? 0x22FFFFFF : 0x55000000);
+        }
+        fill(c, left, above, left + 32, above + 1, 0x18FFFFFF);
+        fill(c, left, above, left + 1, above + 32, 0x18FFFFFF);
+        if (chance(column, row) % 17 == 0) {
+            fill(c, left + 6, above + 20, left + 13, above + 21, 0x66000000);
+            fill(c, left + 12, above + 21, left + 18, above + 22, 0x66000000);
+            fill(c, left + 17, above + 22, left + 19, above + 27, 0x66000000);
+        }
+        if (at(column, row - 1) == '#') {
+            fill(c, left, above, left + 32, above + 6, 0x77000000);
+            fill(c, left, above + 6, left + 32, above + 11, 0x33000000);
+        }
+    }
+
+    /** What makes a hall its own: things on the far wall and marks on the floor. */
+    private void props(Canvas c, float upper) {
+        float sway = (float) Math.sin(time * 1.6f) * 2;
+        for (int column = 1; column <= 9; column++) {
+            float left = 4 + column * 32, above = upper;
+            if (at(column, 0) != '#') continue;
+            if (room == 2 && column != 2 && column != 8) {
+                fill(c, left + 2, above + 4, left + 30, above + 30, 0xFF2A1A12);
+                for (int book = 0; book < 6; book++) {
+                    int spot = chance(column, book);
+                    fill(c, left + 4 + book * 4, above + 8 + spot % 7, left + 7 + book * 4, above + 28,
+                            new int[] {0xFFB0413E, 0xFF3E7CB0, 0xFFB08D3E, 0xFF5A9E63}[spot % 4]);
+                }
+            } else if ((room == 7 || room == 9 || room == 11 || room == 12) && column % 2 == 1) {
+                int cloth = room == 7 ? 0xFF8A8F9C : room == 9 ? 0xFFC0398B : room == 11 ? 0xFFC79A1E : 0xFF7B3FC4;
+                fill(c, left + 7, above + 3, left + 25, above + 6, 0xFFFFD84A);
+                fill(c, left + 9, above + 6, left + 23 + sway / 2, above + 34, cloth);
+                fill(c, left + 9 + sway, above + 34, left + 14 + sway, above + 40, cloth);
+                fill(c, left + 18 + sway, above + 34, left + 23 + sway, above + 40, cloth);
+                piece(c, room == 7 ? ROOK : room == 9 ? 4 : room == 11 ? 5 : 0, left + 10, above + 12, 1, WHITE);
+            } else if (room == 3 || room == 4) {
+                fill(c, left + 10, above + 8, left + 13, above + 22, 0xFF9AA0AC);
+                fill(c, left + 19, above + 8, left + 22, above + 22, 0xFF9AA0AC);
+                fill(c, left + 10, above + 8, left + 22, above + 11, 0xFF9AA0AC);
+            } else if (room == 6 && column % 2 == 0) {
+                fill(c, left + 15 + sway, above, left + 17 + sway, above + 34, 0xFFC9A36A);
+                fill(c, left + 13 + sway, above + 34, left + 19 + sway, above + 42, 0xFFC9A36A);
+            } else if ((room == 1 || room == 5) && column % 3 == 0) {
+                piece(c, room == 1 ? 0 : 2, left + 4, above + 4, 2, 0xFF8C86A8);
+            }
+        }
+        if (room == 10) {
+            for (int i = 0; i < 22; i++) {
+                float glow = (float) Math.abs(Math.sin(time * 2 + i));
+                fill(c, 40 + chance(i, 1) % 280, upper + 36 + chance(i, 2) % 270, 43 + chance(i, 1) % 280,
+                        upper + 39 + chance(i, 2) % 270, (int) (40 + 120 * glow) << 24 | 0x9FE8FF);
+            }
+        }
+        if (room == 0 || room == 12) {
+            for (int i = 0; i < 7; i++) {
+                float px = 52 + i * 38, py = upper + (room == 0 ? 262 : 250) + (i % 2) * 12;
+                paw(c, px, py, 5, room == 0 ? 0x44FFFFFF : 0x66FF9DC8);
+            }
+        }
+    }
+
     private float padY() {
         return Math.min(height - 110, top + 570);
     }
@@ -1244,6 +1382,7 @@ final class Game extends View {
     private void fight(Canvas c) {
         float shift = shake > 0 ? (random.nextFloat() - 0.5f) * 10 : 0;
         floor(c);
+        arena(c);
         if (foe == CAT && boss != null) {
             paint.setFilterBitmap(false);
             c.drawBitmap(boss, null, new RectF(100 + shift, top + 4, 260 + shift, top + 164), paint);
@@ -1382,6 +1521,40 @@ final class Game extends View {
             float x = 40 + (i * 53 + time * (4 + i % 4)) % 280;
             float y = upper + 40 + (i * 37 + (float) Math.sin(time * 0.7f + i) * 12 + 300) % 280;
             fill(c, x, y, x + 2, y + 2, 0x40FFF0C0);
+        }
+    }
+
+    /** Pillars with candles, and for a boss an aura and its own things drifting behind. */
+    private void arena(Canvas c) {
+        int tint = (foe == CAT ? 0xB05CFF : TINT[foe]) & 0xFFFFFF;
+        if (boss()) {
+            for (int ring = 0; ring < 3; ring++) {
+                float grow = (time * 0.5f + ring / 3f) % 1;
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(3);
+                paint.setColor((int) (110 * (1 - grow)) << 24 | tint);
+                c.drawCircle(180, top + 84, 50 + 110 * grow, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+            for (int i = 0; i < 8; i++) {
+                float px = i < 4 ? 46 + i * 14 : 262 + (i - 4) * 14;
+                float py = top + (i * 47 + time * (14 + i % 3 * 7)) % 170;
+                if (foe == CAT) paw(c, px, py, 5, 0x55FF9DC8);
+                else piece(c, SHAPE[foe], px, py, 1, 0x66000000 | tint);
+            }
+        }
+        for (int side = 0; side < 2; side++) {
+            float left = side == 0 ? 6 : 332;
+            fill(c, left - 2, top + 26, left + 24, top + 36, 0xFF8A84A8);
+            fill(c, left, top + 36, left + 22, top + 170, 0xFF4A4466);
+            fill(c, left + 3, top + 36, left + 7, top + 170, 0xFF6E6894);
+            fill(c, left + 17, top + 36, left + 19, top + 170, 0xFF2E2944);
+            fill(c, left - 3, top + 170, left + 25, top + 180, 0xFF8A84A8);
+            float flick = (float) Math.sin(time * 11 + side * 2) * 2;
+            paint.setColor(0x28000000 | tint);
+            c.drawCircle(left + 11, top + 18, 22 + flick * 2, paint);
+            fill(c, left + 7, top + 16 - flick, left + 15, top + 26, 0xFF000000 | tint);
+            fill(c, left + 9, top + 20 - flick, left + 13, top + 26, YELLOW);
         }
     }
 
