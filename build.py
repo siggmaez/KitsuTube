@@ -277,6 +277,10 @@ def hooks(base_path):
     for name in os.listdir(out):
         with open(os.path.join(out, name), "rb") as handle:
             changed[name] = handle.read()
+    font = os.path.join(ROOT, "art", "game_font.ttf")
+    if os.path.exists(font):
+        with open(font, "rb") as handle:
+            changed["assets/kitsutube/game_font.ttf"] = handle.read()
     icons = os.path.join(ROOT, "art", "icons")
     for name in os.listdir(icons):
         with open(os.path.join(icons, name), "rb") as handle:
