@@ -100,7 +100,8 @@ public final class Layer {
     /** The icons one may choose instead: files in art/icons, and the name of each one's start. */
     private static final String[][] OTHERS = {{"mittens", "MittensActivity"}, {"windows", "WindowsActivity"},
             {"kitsucraft", "KitsuCraftActivity"}, {"schema", "SchemaActivity"}, {"rainbow", "RainbowActivity"},
-            {"neon", "NeonActivity"}};
+            {"neon", "NeonActivity"}, {"vicecity", "ViceCityActivity"}, {"diamond", "DiamondActivity"},
+            {"graffiti", "GraffitiActivity"}, {"newyear", "NewYearActivity"}};
 
     /** An adaptive icon for each of them, made like YouTube's own, as new resources. */
     private static int[] others(ZipFile apk, TableBlock table) throws Exception {
