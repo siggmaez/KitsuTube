@@ -12,25 +12,33 @@ import android.graphics.drawable.Drawable;
 
 final class Icons {
 
-    static final String[] NAMES = {"KitsuTube", "Mittens"};
-    private static final Class<?>[] STARTS = {StartActivity.class, MittensActivity.class};
+    static final String[] NAMES = {"KitsuTube", "Mittens", "Windows", "KitsuCraft", "Схема", "Радуга", "Неон"};
+    // the manifest's names (tooling/Layer.java): the first is the start itself, the rest are its aliases
+    private static final String[] STARTS = {"StartActivity", "MittensActivity", "WindowsActivity",
+            "KitsuCraftActivity", "SchemaActivity", "RainbowActivity", "NeonActivity"};
 
     private static ComponentName start(Context c, int icon) {
-        return new ComponentName(c, STARTS[icon]);
+        return new ComponentName(c.getPackageName(), "cat.kitsune.tube." + STARTS[icon]);
     }
 
     static int chosen(Context c) {
-        return c.getPackageManager().getComponentEnabledSetting(start(c, 1))
-                == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ? 1 : 0;
+        for (int i = 1; i < STARTS.length; i++) {
+            if (c.getPackageManager().getComponentEnabledSetting(start(c, i))
+                    == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return i;
+        }
+        return 0;
     }
 
     /** The new one is turned on before the old one goes, so there is never none. */
     static void choose(Context c, int icon) {
-        for (int i : new int[] {icon, 1 - icon}) {
-            c.getPackageManager().setComponentEnabledSetting(start(c, i),
-                    i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        set(c, icon, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+        for (int i = 0; i < STARTS.length; i++) {
+            if (i != icon) set(c, i, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
         }
+    }
+
+    private static void set(Context c, int icon, int state) {
+        c.getPackageManager().setComponentEnabledSetting(start(c, icon), state, PackageManager.DONT_KILL_APP);
     }
 
     static Bitmap picture(Context c, int icon, int size) {

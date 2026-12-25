@@ -52,7 +52,7 @@ public final class Layer {
             ResXmlElement application = manifest.getApplicationElement();
             int icon = application.searchAttributeByResourceId(ICON).getData();
             icon(table);
-            int mittens = mittens(apk, table);
+            int[] others = others(apk, table);
             // the base patches' own settings row, under a name that says what it is
             for (Entry entry : find(table, "string", "morphe_settings_title")) {
                 if (!entry.isNull()) entry.setValueAsString("Настройки мода");
@@ -60,7 +60,7 @@ public final class Layer {
             text(application, "label", LABEL, "KitsuTube");
             value(application, "icon", ICON, ValueType.REFERENCE, icon);
             value(application, "roundIcon", ROUND_ICON, ValueType.REFERENCE, icon);
-            launcher(manifest, icon, mittens);
+            launcher(manifest, icon, others);
             manifest.refreshFull();
             save("AndroidManifest.xml", manifest.getBytes());
             table.refreshFull();
@@ -88,11 +88,7 @@ public final class Layer {
         String[][] layers = {
                 {"mipmap", "adaptiveproduct_youtube_2024_q4_background_color_108", "background"},
                 {"mipmap", "adaptiveproduct_youtube_2024_q4_foreground_color_108", "foreground"},
-                {"drawable", "ringo2_adaptive_monochrome_ic_youtube_launcher", "foreground"},
-                // the second icon takes the layers of YouTube's older icon, which nothing shows any more
-                {"mipmap", "adaptiveproduct_youtube_background_color_108", "mittens_background"},
-                {"mipmap", "adaptiveproduct_youtube_foreground_color_108", "mittens_foreground"},
-                {"drawable", "adaptive_monochrome_ic_youtube_launcher", "mittens_monochrome"}};
+                {"drawable", "ringo2_adaptive_monochrome_ic_youtube_launcher", "foreground"}};
         for (String[] layer : layers) {
             ResourceEntry resource = find(table, layer[0], layer[1]);
             for (Entry entry : resource) {
@@ -101,33 +97,41 @@ public final class Layer {
         }
     }
 
-    /**
-     * The adaptive icon of "Mittens": a copy of YouTube's own, pointing at the second set of layers.
-     * The old mipmap ic_launcher, plain pictures until now, becomes it.
-     */
-    private static int mittens(ZipFile apk, TableBlock table) throws Exception {
+    /** The icons one may choose instead: files in art/icons, and the name of each one's start. */
+    private static final String[][] OTHERS = {{"mittens", "MittensActivity"}, {"windows", "WindowsActivity"},
+            {"kitsucraft", "KitsuCraftActivity"}, {"schema", "SchemaActivity"}, {"rainbow", "RainbowActivity"},
+            {"neon", "NeonActivity"}};
+
+    /** An adaptive icon for each of them, made like YouTube's own, as new resources. */
+    private static int[] others(ZipFile apk, TableBlock table) throws Exception {
         String from = null;
         for (Entry entry : find(table, "mipmap", "ringo2_ic_launcher")) {
             if (!entry.isNull()) from = entry.getResValue().getValueAsString();
         }
-        ResXmlDocument icon = new ResXmlDocument();
-        icon.readBytes(new com.reandroid.arsc.io.BlockReader(open(apk, from)));
-        int[] layers = {find(table, "mipmap", "adaptiveproduct_youtube_background_color_108").getResourceId(),
-                find(table, "mipmap", "adaptiveproduct_youtube_foreground_color_108").getResourceId(),
-                find(table, "drawable", "adaptive_monochrome_ic_youtube_launcher").getResourceId()};
-        int at = 0;
-        Iterator<ResXmlElement> each = icon.getDocumentElement().getElements();
-        while (each.hasNext()) {
-            each.next().searchAttributeByResourceId(0x01010199).setTypeAndData(ValueType.REFERENCE, layers[at++]);
+        PackageBlock pack = find(table, "mipmap", "ringo2_ic_launcher").getPackageBlock();
+        String[] parts = {"background", "foreground", "monochrome"};
+        int[] icons = new int[OTHERS.length];
+        for (int i = 0; i < OTHERS.length; i++) {
+            String key = OTHERS[i][0];
+            ResXmlDocument icon = new ResXmlDocument();
+            icon.readBytes(new com.reandroid.arsc.io.BlockReader(open(apk, from)));
+            int at = 0;
+            Iterator<ResXmlElement> each = icon.getDocumentElement().getElements();
+            while (each.hasNext()) {
+                String file = key + "_" + parts[at++];
+                Entry layer = pack.getOrCreate("-nodpi", "mipmap", "kitsutube_" + file);
+                layer.setValueAsString("res/kitsutube/" + file + ".png");
+                each.next().searchAttributeByResourceId(0x01010199)
+                        .setTypeAndData(ValueType.REFERENCE, layer.getResourceId());
+            }
+            if (at != 3) throw new IllegalStateException("the icon has " + at + " layers");
+            icon.refreshFull();
+            save("res/kitsutube/" + key + ".xml", icon.getBytes());
+            Entry whole = pack.getOrCreate("-anydpi", "mipmap", "kitsutube_" + key);
+            whole.setValueAsString("res/kitsutube/" + key + ".xml");
+            icons[i] = whole.getResourceId();
         }
-        if (at != 3) throw new IllegalStateException("the icon has " + at + " layers");
-        icon.refreshFull();
-        save("res/kitsutube/mittens.xml", icon.getBytes());
-        ResourceEntry resource = find(table, "mipmap", "ic_launcher");
-        for (Entry entry : resource) {
-            if (!entry.isNull()) entry.setValueAsString("res/kitsutube/mittens.xml");
-        }
-        return resource.getResourceId();
+        return icons;
     }
 
     private static ResourceEntry find(TableBlock table, String type, String name) {
@@ -139,7 +143,7 @@ public final class Layer {
     }
 
     /** The home screen opens StartActivity, which looks for MicroG and goes on to YouTube. */
-    private static void launcher(AndroidManifestBlock manifest, int icon, int mittens) {
+    private static void launcher(AndroidManifestBlock manifest, int icon, int[] others) {
         ResXmlElement app = manifest.getApplicationElement();
         List<ResXmlElement> components = new ArrayList<>();
         Iterator<ResXmlElement> each = app.getElements();
@@ -188,23 +192,23 @@ public final class Layer {
             text(meta, "name", NAME, "android.app.shortcuts");
             value(meta, "resource", RESOURCE, ValueType.REFERENCE, shortcuts);
         }
-        // the same start under the second icon; off until it is chosen in the settings
-        ResXmlElement second = activity(app, "cat.kitsune.tube.MittensActivity", 0x01030237);
-        value(second, "exported", EXPORTED, ValueType.BOOLEAN, -1);
-        value(second, "enabled", 0x0101000e, ValueType.BOOLEAN, 0);
-        value(second, "icon", ICON, ValueType.REFERENCE, mittens);
-        value(second, "roundIcon", ROUND_ICON, ValueType.REFERENCE, mittens);
-        value(second, "launchMode", LAUNCH_MODE, ValueType.DEC, 1);
-        text(second, "process", PROCESS, ":setup");
-        text(second, "taskAffinity", TASK_AFFINITY, "");
-        value(second, "excludeFromRecents", NO_RECENTS, ValueType.BOOLEAN, -1);
-        ResXmlElement other = second.newElement("intent-filter");
-        text(other.newElement("action"), "name", NAME, "android.intent.action.MAIN");
-        text(other.newElement("category"), "name", NAME, "android.intent.category.LAUNCHER");
-        if (shortcuts != 0) {
-            ResXmlElement meta = second.newElement("meta-data");
-            text(meta, "name", NAME, "android.app.shortcuts");
-            value(meta, "resource", RESOURCE, ValueType.REFERENCE, shortcuts);
+        // the same start under each other icon; off until it is chosen in the settings
+        for (int i = 0; i < OTHERS.length; i++) {
+            ResXmlElement alias = app.newElement("activity-alias");
+            text(alias, "name", NAME, "cat.kitsune.tube." + OTHERS[i][1]);
+            text(alias, "targetActivity", 0x01010202, "cat.kitsune.tube.StartActivity");
+            value(alias, "exported", EXPORTED, ValueType.BOOLEAN, -1);
+            value(alias, "enabled", 0x0101000e, ValueType.BOOLEAN, 0);
+            value(alias, "icon", ICON, ValueType.REFERENCE, others[i]);
+            value(alias, "roundIcon", ROUND_ICON, ValueType.REFERENCE, others[i]);
+            ResXmlElement other = alias.newElement("intent-filter");
+            text(other.newElement("action"), "name", NAME, "android.intent.action.MAIN");
+            text(other.newElement("category"), "name", NAME, "android.intent.category.LAUNCHER");
+            if (shortcuts != 0) {
+                ResXmlElement meta = alias.newElement("meta-data");
+                text(meta, "name", NAME, "android.app.shortcuts");
+                value(meta, "resource", RESOURCE, ValueType.REFERENCE, shortcuts);
+            }
         }
         ResXmlElement queries = manifest.getManifestElement().newElement("queries");
         text(queries.newElement("package"), "name", NAME, "app.revanced.android.gms");
