@@ -159,7 +159,8 @@ final class Game extends View {
         setKeepScreenOn(true);
         load();
         if (prefs.getBoolean("saga_won", false)) mode = WON;
-        else enter();
+        else if (prefs.contains("saga_nick")) enter();
+        else post(this::askName);
     }
 
     static void open(Context c) {
@@ -208,7 +209,51 @@ final class Game extends View {
         edit.remove("saga_won").apply();
         load();
         mode = WORLD;
-        enter();
+        lines.clear();
+        askName();
+    }
+
+    /** The player's own name, or nothing when they would rather stay a mouse called Kroshka. */
+    private String nick() {
+        return prefs.getString("saga_nick", "");
+    }
+
+    /** The story speaks of the hero by the player's name. */
+    private String voiced(String text) {
+        String nick = nick();
+        if (nick.isEmpty()) return text;
+        return text.replaceAll("мышонок(?! Крошка)", java.util.regex.Matcher.quoteReplacement(nick))
+                .replace("Крошка", nick);
+    }
+
+    /**
+     * Asked once before a story begins. The channel's handle names the hero, and its avatar is taken
+     * at once, to be ready for the edit at the end.
+     */
+    private void askName() {
+        Context app = getContext().getApplicationContext();
+        EditText name = new EditText(getContext());
+        name.setHint("@юзернейм вашего канала");
+        name.setSingleLine(true);
+        name.setText(prefs.getString("saga_handle", ""));
+        boolean[] given = {false};
+        new Sheet(getContext())
+                .setTitle("Как тебя зовут?")
+                .setView(name)
+                .setPositiveButton("Играть", (d, w) -> given[0] = true)
+                .setNegativeButton("Без имени", null)
+                .show()
+                .setOnDismissListener(d -> {
+                    String handle = given[0] ? name.getText().toString().trim() : "";
+                    String nick = handle.replace("@", "").trim();
+                    if (nick.length() > 14) nick = nick.substring(0, 14);
+                    prefs.edit().putString("saga_nick", nick).putString("saga_handle", handle).apply();
+                    GameEdit.picture(app).delete();
+                    if (!handle.isEmpty()) {
+                        new Thread(() -> GameEdit.fetch(app, handle), "kitsutube-face").start();
+                    }
+                    enter();
+                });
     }
 
     /** What is told on first coming into a hall. */
@@ -236,7 +281,7 @@ final class Game extends View {
 
     private void say(Runnable then, String... text) {
         lines.clear();
-        for (String line : text) lines.add(line);
+        for (String line : text) lines.add(voiced(line));
         after = then;
         typed = 0;
         held = -1;
@@ -551,7 +596,6 @@ final class Game extends View {
             meow = "«Ты белыми. Ходи».";
             flash = 0.6f;
             mode = CHESS;
-            askFace();
         }, "* ЧЕТВЁРТЫЙ ЭТАП.", "* «Хватит драться. Настоящая\n  партия — вот она».",
                 "* «Поставь мне мат — и я\n  отпущу всех».",
                 "* Нажми фигуру, потом клетку.\n  Проиграешь — начнём снова.");
@@ -1269,7 +1313,10 @@ final class Game extends View {
                 }
             }
         }
-        write(c, "МЫШОНОК  УР " + level(), 16, 494, 14, WHITE, Paint.Align.LEFT);
+        String who = (nick().isEmpty() ? "МЫШОНОК" : nick().toUpperCase()) + "  УР " + level();
+        paint.setTextSize(14);
+        float fits = Math.min(14, 14 * 148 / paint.measureText(who));
+        write(c, who, 16, 494, fits, WHITE, Paint.Align.LEFT);
         fill(c, 170, 482, 280, 496, 0xFF5A1826);
         fill(c, 170, 482, 170 + 110f * Math.max(0, hp) / most(), 496, YELLOW);
         write(c, Math.max(0, hp) + "/" + most(), 346, 494, 13, WHITE, Paint.Align.RIGHT);
@@ -1383,7 +1430,7 @@ final class Game extends View {
             box(c, 60, top + 463, 300, top + 528, CYAN);
             write(c, "ПОВТОРИТЬ ЭДИТ", 180, top + 503, 17, CYAN, Paint.Align.CENTER);
         } else if (mode == DEAD) {
-            screen(c, "КОНЕЦ?", "Не сдавайся, мышонок.\nБлюдце молока тебя ждёт.", "ЕЩЁ РАЗ", "ВЫЙТИ");
+            screen(c, "КОНЕЦ?", voiced("Не сдавайся, мышонок.\nБлюдце молока тебя ждёт."), "ЕЩЁ РАЗ", "ВЫЙТИ");
         } else if (mode == CHESS) {
             float jolt = shake > 0 ? (random.nextFloat() - 0.5f) * 6 : 0;
             c.save();
@@ -1515,32 +1562,6 @@ final class Game extends View {
     }
 
     private boolean editing;
-
-    /** The edit wears the winner's face: the channel is asked for once, and fetched ahead of time. */
-    private void askFace() {
-        Context app = getContext().getApplicationContext();
-        if (GameEdit.picture(app).exists()) return;
-        EditText name = new EditText(getContext());
-        name.setHint("@юзернейм вашего канала");
-        name.setSingleLine(true);
-        name.setText(prefs.getString("saga_handle", ""));
-        new Sheet(getContext())
-                .setTitle("Ваша аватарка")
-                .setView(name)
-                .setPositiveButton("Готово", (d, w) -> {
-                    String handle = name.getText().toString().trim();
-                    if (handle.isEmpty()) return;
-                    new Thread(() -> {
-                        if (GameEdit.fetch(app, handle)) {
-                            prefs.edit().putString("saga_handle", handle).apply();
-                        } else {
-                            post(() -> Toast.makeText(app, "Не получилось взять аватарку", Toast.LENGTH_LONG).show());
-                        }
-                    }, "kitsutube-face").start();
-                })
-                .setNegativeButton("Пропустить", null)
-                .show();
-    }
 
     private void reel(Runnable after) {
         editing = true;
