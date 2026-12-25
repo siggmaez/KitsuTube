@@ -64,6 +64,8 @@ final class Game extends View {
     private float aim, clock, hurt, soulX, soulY, lastX, lastY, shake;
     private float movedAt = -1;
     private int catPhase = 1;
+    /** TEMPORARY, for testing: a button that leads straight to Mittens. Must be off in a release. */
+    private static final boolean TEST_JUMP = true;
     // the box the paw flies in; in Mittens' fight it moves and changes shape
     private float bx0 = 40, by0 = 270, bx1 = 320, by1 = 460;
     private float time, flash, card;
@@ -260,6 +262,25 @@ final class Game extends View {
                     }
                     enter();
                 });
+    }
+
+    /** TEMPORARY (see TEST_JUMP): into her room with every guard passed, at about the level of a full run. */
+    private void jump() {
+        lines.clear();
+        shots.clear();
+        held = -1;
+        mode = WORLD;
+        room = LAST;
+        x = 5;
+        y = 5;
+        xp = Math.max(xp, 140);
+        flags |= 127;
+        solved &= ~(1 << 12 | 1 << 13);
+        seen |= 1 << LAST;
+        milk = Math.max(milk, 3);
+        hp = most();
+        prefs.edit().remove("saga_won").apply();
+        save();
     }
 
     /** What is told on first coming into a hall. */
@@ -1737,6 +1758,10 @@ final class Game extends View {
             fight(c);
         }
         overlay(c);
+        if (TEST_JUMP && (mode == WORLD || mode == WON || mode == DEAD)) {
+            box(c, 258, top - 32, 356, top - 8, RED);
+            write(c, "К MITTENS", 307, top - 15, 12, RED, Paint.Align.CENTER);
+        }
         c.restore();
         if (!editing) music.play(mode == WORLD || mode == WON || mode == DEAD ? GameMusic.WALK
                 : boss() ? GameMusic.BOSS : GameMusic.FIGHT);
@@ -1770,6 +1795,10 @@ final class Game extends View {
             return true;
         }
         if (editing) return true;
+        if (TEST_JUMP && (mode == WORLD || mode == WON || mode == DEAD) && tx > 250 && ty < top - 4) {
+            if (action == MotionEvent.ACTION_DOWN) jump();
+            return true;
+        }
         if (mode == DODGE) {
             // the soul moves as the finger does, so the finger need not cover it
             if (action == MotionEvent.ACTION_MOVE) {
