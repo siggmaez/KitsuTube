@@ -4,7 +4,7 @@
 // handle with the kind of badge it was given. No accounts, no addresses.
 
 const KINDS = ["creator", "friend", "supporter", "tester", "helper", "player"];
-// a channel may wear several at once; its row keeps them as "kind,kind"
+// a channel may have every kind and wears up to four of them; its row keeps them as "kind,kind"
 const WORN = 4;
 
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -119,13 +119,14 @@ async function mine(request, env) {
   if (Array.isArray(value.show)) {
     const show = have.filter((k) => value.show.includes(k));
     if (!show.length) return no(400, "none");
+    if (show.length > WORN) return no(400, "many");
     hidden = have.filter((k) => !show.includes(k));
     await db.batch([
       db.prepare("DELETE FROM shown WHERE tg = ? AND handle <> ?").bind(who, handle),
       db.prepare("INSERT OR REPLACE INTO shown (handle, tg, hidden) VALUES (?, ?, ?)").bind(handle, who, hidden.join(",")),
     ]);
   }
-  return json({ have, shown: have.filter((k) => !hidden.includes(k)) });
+  return json({ have, shown: have.filter((k) => !hidden.includes(k)).slice(0, WORN) });
 }
 
 /** Hashes of Google accounts as the phone sends them: up to five, 64 hex digits each. */
@@ -198,10 +199,7 @@ async function admin(request, env, url) {
     const had = await db.prepare("SELECT name, kind FROM badges WHERE handle = ?").bind(handle).first();
     if (!had && count >= 2000) return no(503, "слишком много значков");
     const worn = had ? had.kind.split(",") : [];
-    if (!worn.includes(value.kind)) {
-      if (worn.length >= WORN) return no(400, "у канала уже " + WORN + " значка, сначала уберите один");
-      worn.push(value.kind);
-    }
+    if (!worn.includes(value.kind)) worn.push(value.kind);
     const name = had && had.name ? had.name : await channelName(handle);
     await db.prepare("INSERT OR REPLACE INTO badges (handle, kind, name, granted) VALUES (?, ?, ?, ?)")
       .bind(handle, worn.join(","), name, Date.now()).run();
@@ -241,7 +239,7 @@ export default {
         const all = r.kind.split(",");
         const hidden = r.hidden ? r.hidden.split(",") : [];
         const left = all.filter((k) => !hidden.includes(k));
-        const ks = left.length ? left : all;
+        const ks = (left.length ? left : all).slice(0, WORN);
         return { h: r.handle, k: ks[0], ks, n: r.name };
       });
       return new Response(JSON.stringify({ badges: list }), {
@@ -256,7 +254,6 @@ export default {
       const had = await db.prepare("SELECT name, kind FROM badges WHERE handle = ?").bind(handle).first();
       const worn = had ? had.kind.split(",") : [];
       if (worn.includes("player")) return json({ told: "У этого канала этот значок уже есть" });
-      if (worn.length >= WORN) return json({ told: "У этого канала уже четыре значка" });
       // no addresses are kept, so the limits are for everyone together
       const given = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(granted > ?), 0) AS lately FROM badges WHERE kind LIKE '%player%'")
         .bind(Date.now() - 60 * 60 * 1000).first();

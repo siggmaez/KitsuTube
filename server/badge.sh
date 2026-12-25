@@ -17,7 +17,7 @@ echo "4) tester     Тестер"
 echo "5) helper     Помог с разработкой"
 echo "6) player     Шах и мат"
 echo "0) убрать все значки"
-echo "У канала может быть до 4 значков: выдавайте по одному."
+echo "Значки выдаются по одному; виден из них не больше 4 на выбор хозяина канала."
 read -rp "Номер: " n
 kinds=(creator friend supporter tester helper player)
 case $n in

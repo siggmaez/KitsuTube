@@ -968,6 +968,11 @@ public final class SettingsActivity extends Activity {
                 for (int j = 0; shown != null && j < shown.length(); j++) {
                     if (!kind.equals(shown.optString(j))) keep.put(shown.optString(j));
                 }
+                if (now && keep.length() >= 4) {
+                    Toast.makeText(this, "Надеть можно четыре. Сначала выключите один", Toast.LENGTH_LONG).show();
+                    show(false);
+                    return;
+                }
                 if (now) keep.put(kind);
                 if (keep.length() == 0) {
                     Toast.makeText(this, "Хотя бы один значок должен остаться", Toast.LENGTH_LONG).show();
@@ -982,7 +987,7 @@ public final class SettingsActivity extends Activity {
                     null, null));
         }
         group(rows.toArray(new View[0]));
-        note("Выбор видят все. Он закрепляется за вашим подтверждённым Telegram: другой аккаунт его не изменит. "
+        note("Надеть можно до четырёх значков. Выбор видят все. Он закрепляется за вашим подтверждённым Telegram: другой аккаунт его не изменит. "
                 + "У других пользователей обновится в течение получаса.");
     }
 
