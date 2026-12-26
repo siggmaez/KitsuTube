@@ -31,9 +31,9 @@ public final class SettingsActivity extends Activity {
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
             NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30,
-            ALL_BADGES = 31;
+            ALL_BADGES = 31, BYEDPI = 32;
     private Plugins.Shared pluginItem;
-    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2;
+    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3;
     private static final String VERSION = Updates.VERSION;
 
     private int where = HOME;
@@ -63,7 +63,7 @@ public final class SettingsActivity extends Activity {
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
         else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS || where == WAVE ? LOOK
-                : where == ALL_BADGES ? BADGES : HOME);
+                : where == ALL_BADGES ? BADGES : where == BYEDPI ? NET : HOME);
     }
 
     @Override
@@ -121,6 +121,7 @@ public final class SettingsActivity extends Activity {
             case ALL_BADGES: allBadges(); break;
             case ADMIN: admin(); break;
             case NET: net(); break;
+            case BYEDPI: byeDpi(); break;
             case PLUGINS: plugins(); break;
             case LOGS: logs(); break;
             case ACCOUNT: account(); break;
@@ -1188,6 +1189,8 @@ public final class SettingsActivity extends Activity {
                 + "доступно в вашей стране. Адрес телефона она не меняет и заблокированный YouTube сама не открывает.");
 
         section("Если YouTube заблокирован");
+        group(go("lock", "ByeDPI", ByeDpi.on(this) ? "Включён: настройки ниже пока не действуют"
+                : "Обход DPI-блокировок прямо на телефоне, без серверов", BYEDPI));
         View[] routes = new View[Net.ORDER.length];
         for (int i = 0; i < routes.length; i++) {
             final int choice = Net.ORDER[i];
@@ -1211,6 +1214,162 @@ public final class SettingsActivity extends Activity {
                 + "«Через сервер KitsuTube» пускает весь трафик YouTube через наш сервер. Вход в аккаунт идёт через "
                 + "MicroG и обход не использует. Проверка доступа лежит в «Логи»."
                 + (Dpi.served.get() > 0 ? "\nСоединений через обход с запуска: " + Dpi.served.get() : ""));
+    }
+
+    /** "Регион и доступ" → "ByeDPI". */
+    private void byeDpi() {
+        back("ByeDPI");
+        if (!ByeDpi.supported(this)) {
+            note("В этой сборке или на этом телефоне ByeDPI недоступен: нужны arm64 или arm (32 бита).");
+            return;
+        }
+        final java.util.Properties status = ByeDpi.status(this);
+        final String state = status.getProperty("state", "off");
+        final boolean on = ByeDpi.on(this);
+        String words;
+        switch (state) {
+            case "working": words = "Работает"; break;
+            case "starting": words = "Запускается…"; break;
+            case "searching": words = "Ищет стратегию…"; break;
+            case "failed": words = "Не работает"; break;
+            case "paused": words = "На паузе"; break;
+            case "error": words = "Не работает"; break;
+            default: words = on ? "Включится при открытии YouTube" : "Выключен";
+        }
+        String detail = status.getProperty("detail", "");
+        String using = status.getProperty("preset", "");
+
+        section("Состояние");
+        group(toggle("lock", "ByeDPI", "Только трафик YouTube, остальные приложения не затрагиваются", on, value -> {
+                    if (value) askByeDpi();
+                    else turnOffByeDpi();
+                }),
+                row("info", words, detail.isEmpty() ? (using.isEmpty() ? "" : "Стратегия «" + using + "»")
+                        : detail, null, null),
+                row("check", "Проверить заново", ByeDpi.manual(this) ? "Проверить выбранные параметры"
+                        : "Перебрать стратегии для нынешней сети", null, () -> {
+                    ByeDpi.send(this, ByeDpiService.TEST);
+                    column.postDelayed(() -> watchByeDpi(""), 700);
+                }),
+                toggle("check", "Запускать вместе с YouTube", "Без этого ByeDPI включается вручную",
+                        ByeDpi.autostart(this), value ->
+                                Style.prefs(this).edit().putBoolean("byedpi_auto_start", value).apply()));
+        String wifi = status.getProperty("wifi", ""), mobile = status.getProperty("mobile", "");
+        if (!wifi.isEmpty() || !mobile.isEmpty()) {
+            note("Найдено раньше. Wi-Fi: " + (wifi.isEmpty() ? "ещё не проверялась" : "«" + wifi + "»")
+                    + ". Мобильная сеть: " + (mobile.isEmpty() ? "ещё не проверялась" : "«" + mobile + "»") + ".");
+        }
+
+        section("Стратегия");
+        boolean manual = ByeDpi.manual(this);
+        group(option("tune", "Авто", "Сама подбирает рабочую стратегию, для Wi-Fi и мобильной сети отдельно",
+                        !manual, () -> byeDpiChoice(false, ByeDpi.preset(this))),
+                option("tune", "Вручную", "Выбрать стратегию или свои параметры", manual,
+                        () -> byeDpiChoice(true, ByeDpi.preset(this))));
+        if (manual) {
+            String chosen = ByeDpi.preset(this);
+            View[] rows = new View[ByeDpiPlan.PRESETS.length + 1];
+            for (int i = 0; i < ByeDpiPlan.PRESETS.length; i++) {
+                ByeDpiPlan.Preset one = ByeDpiPlan.PRESETS[i];
+                rows[i] = option("tune", one.name, one.args, chosen.equals(one.id),
+                        () -> byeDpiChoice(true, one.id));
+            }
+            String custom = ByeDpi.custom(this);
+            rows[ByeDpiPlan.PRESETS.length] = option("tune", "Свои параметры",
+                    custom.isEmpty() ? "Командная строка ByeDPI, для опытных" : custom, chosen.equals("custom"),
+                    this::askByeDpiOptions);
+            group(rows);
+        }
+        group(row("back", "Сбросить", "Вернуть «Авто» и забыть свои параметры", null, () -> {
+            Style.prefs(this).edit().remove("byedpi_manual").remove("byedpi_preset").remove("byedpi_custom").apply();
+            byeDpiChanged();
+        }));
+
+        section("Лог");
+        group(row("info", "Показать лог", "Состояния, стратегии и время ответа, без адресов и личных данных", null,
+                () -> {
+                    String log = "KitsuTube " + VERSION + " · Android " + android.os.Build.VERSION.RELEASE
+                            + "\n" + ByeDpi.log(this);
+                    new Sheet(this).setTitle("Лог ByeDPI").setMessage(log)
+                            .setPositiveButton("Скопировать", (d, w) -> copy(log))
+                            .setNegativeButton("Закрыть", null).show();
+                }));
+        note("ByeDPI меняет то, как уходят первые пакеты, чтобы фильтр провайдера не узнал сайт. Трафик идёт "
+                + "только к YouTube и Google, чужих серверов нет. Это помогает не везде: при блокировке по "
+                + "IP-адресу и у части провайдеров не сработает ни одна стратегия, тогда нужен свой прокси "
+                + "или VPN. Вход в аккаунт идёт через MicroG и через ByeDPI не проходит.\n"
+                + "ByeDPI (MIT, hufrea), hev-socks5-tunnel (MIT, hev), lwIP (BSD).");
+        if (on || state.equals("searching")) {
+            final String seen = status.getProperty("at", "");
+            column.postDelayed(() -> watchByeDpi(seen), 1500);
+        }
+    }
+
+    /** Redraws the page when the service has written something new. */
+    private void watchByeDpi(String seen) {
+        if (where != BYEDPI || isFinishing() || isDestroyed()) return;
+        if (!ByeDpi.status(this).getProperty("at", "").equals(seen)) show(false);
+        else {
+            final LinearLayout page = column;
+            page.postDelayed(() -> {
+                if (page == column) watchByeDpi(seen);
+            }, 1500);
+        }
+    }
+
+    private void askByeDpi() {
+        Runnable go = () -> {
+            Intent allow = android.net.VpnService.prepare(this);
+            if (allow != null) startActivityForResult(allow, ALLOW_VPN);
+            else turnOnByeDpi();
+        };
+        boolean other = !ByeDpi.running(this) && ByeDpi.otherVpn(this);
+        new Sheet(this).setTitle(other ? "Сейчас работает другой VPN" : "Зачем нужно разрешение на VPN")
+                .setMessage((other ? "Android держит только один VPN: если продолжить, другой отключится.\n\n" : "")
+                        + "Android попросит разрешить VPN. Это VPN внутри телефона и только для YouTube: он "
+                        + "нужен, чтобы пропустить трафик приложения через ByeDPI. Никаких серверов KitsuTube "
+                        + "или чужих, другие приложения не затрагиваются.")
+                .setPositiveButton("Продолжить", (d, w) -> go.run())
+                .setNegativeButton("Отмена", (d, w) -> show(false)).show();
+        show(false);
+    }
+
+    private void turnOnByeDpi() {
+        Style.prefs(this).edit().putBoolean("byedpi_on", true).apply();
+        ByeDpi.send(this, ByeDpiService.START);
+        show(false);
+        // a proxy set at start-up would lead round the VPN: it goes only with a restart
+        if (Net.local != 0 || System.getProperty("https.proxyHost") != null) again();
+        else column.postDelayed(() -> watchByeDpi(""), 700);
+    }
+
+    private void turnOffByeDpi() {
+        Style.prefs(this).edit().putBoolean("byedpi_on", false).apply();
+        if (ByeDpi.running(this)) ByeDpi.send(this, ByeDpiService.STOP);
+        column.postDelayed(() -> show(false), 600);
+    }
+
+    private void byeDpiChoice(boolean manual, String preset) {
+        Style.prefs(this).edit().putBoolean("byedpi_manual", manual).putString("byedpi_preset", preset).apply();
+        byeDpiChanged();
+    }
+
+    private void byeDpiChanged() {
+        if (ByeDpi.on(this)) ByeDpi.send(this, ByeDpiService.START);
+        show(false);
+    }
+
+    private void askByeDpiOptions() {
+        typed("Параметры ByeDPI", "--split 1+s --disorder 1", false, words -> {
+            try {
+                if (ByeDpiPlan.parse(words).isEmpty()) return;
+            } catch (IllegalArgumentException no) {
+                Toast.makeText(this, no.getMessage(), Toast.LENGTH_LONG).show();
+                return;
+            }
+            Style.prefs(this).edit().putString("byedpi_custom", words.trim()).apply();
+            byeDpiChoice(true, "custom");
+        });
     }
 
     /** One line for the home page and the report. */
@@ -1641,6 +1800,11 @@ public final class SettingsActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == ALLOW_VPN) {
+            if (result == RESULT_OK) turnOnByeDpi();
+            else Toast.makeText(this, "Без разрешения на VPN ByeDPI не работает", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (result != RESULT_OK || data == null) return;
         if (request == PICK_PLUGIN) {
             picked(data.getData());
