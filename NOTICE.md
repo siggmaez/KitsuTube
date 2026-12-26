@@ -6,7 +6,7 @@
 | [SponsorBlock](https://sponsor.ajay.app) | база рекламных вставок, запрашивается при включённой настройке | CC BY-NC-SA 4.0 |
 | [MicroG-RE](https://github.com/MorpheApp/MicroG-RE) 7.6.1 | вложен в APK без изменений, ставится из мода | Apache-2.0 |
 | [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) | получение потоков для скачивания | GPL-3.0-or-later |
-| [liquidglass](https://github.com/ybouane/liquidglass), © Yassine Bouane | оптика стекла, перенесена в AGSL (`Glass.java`) | MIT |
+| [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js), © 2025 Armagan Amcalar | оптика стекла, перенесена в AGSL (`Glass.java`) | MIT |
 | [Material Symbols](https://github.com/google/material-design-icons), Google | значки (`Glyph.java`) | Apache-2.0 |
 | [ARSCLib](https://github.com/REAndroid/ARSCLib) | правка манифеста и ресурсов при сборке | Apache-2.0 |
 | [JZlib](http://www.jcraft.com/jzlib/) | сжатие при сборке и применении патча | BSD |
@@ -17,9 +17,9 @@
 
 KitsuTube не связан с Google и YouTube.
 
-## liquidglass (MIT)
+## Liquid Glass JS (MIT)
 
-Copyright (c) Yassine Bouane
+Copyright (c) 2025 Armagan Amcalar
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in

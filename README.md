@@ -58,7 +58,7 @@
 | Стиль | Как выглядит |
 |---|---|
 | **Material 3** | Мягкие скругления и тональные цвета |
-| **Liquid Glass** | Стеклянные панели с оптикой [liquidglass](https://github.com/ybouane/liquidglass) (Android 13+) |
+| **Liquid Glass** | Стеклянные панели с оптикой [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js) (Android 13+) |
 | **Neumorphism** | Выпуклые мягкие поверхности |
 | **Acrylic** | Полупрозрачные панели с зернистой текстурой |
 | **Terminal** | Моноширинный шрифт, острые углы, строки развёртки |
@@ -388,7 +388,7 @@ python build.py путь/к/youtube-21.35.448.apk
 
 [Morphe](https://github.com/MorpheApp/morphe-patches), [MicroG-RE](https://github.com/MorpheApp/MicroG-RE),
 [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor),
-[liquidglass](https://github.com/ybouane/liquidglass),
+[Liquid Glass JS](https://github.com/dashersw/liquid-glass-js),
 [SponsorBlock](https://sponsor.ajay.app), значки Material Symbols (Google, Apache 2.0).
 Подробности лицензий в [NOTICE.md](NOTICE.md).
 

@@ -1,8 +1,8 @@
 /*
- * KitsuTube (GPL-3.0). The optics below are a port to AGSL of the glass shader of
- * liquidglass by Yassine Bouane, https://github.com/ybouane/liquidglass (MIT):
- * the rounded-box distance, the bevel height, the refraction through two
- * surfaces, the chromatic fringe, the Fresnel term, speculars and rim.
+ * KitsuTube (GPL-3.0). The optics below are a port to AGSL of the container shader of
+ * Liquid Glass JS, https://github.com/dashersw/liquid-glass-js (MIT, (c) 2025 Armagan Amcalar):
+ * the capsule distance, the edge, rim and corner refraction, the ripple, the two tint
+ * gradients, and its default numbers. The blur is the system's own.
  */
 package cat.kitsune.tube;
 
@@ -27,59 +27,57 @@ import android.view.ViewGroup;
 /** A floating pane of liquid glass behind the bottom bar, showing what is under it. */
 final class Glass extends Drawable {
 
+    // The bar is always a capsule, so only that shape of the library's three is here. Its refraction is
+    // in parts of the page's size ("page" here: the screen), its distances are in CSS pixels (dp here).
     private static final String SHADER = ""
             + "uniform shader content;\n"
             + "uniform float2 origin;\n"
             + "uniform float2 size;\n"
-            + "uniform float radius;\n"
-            + "uniform float zRadius;\n"
-            + "uniform float tint;\n"
-            + "float rrSDF(float2 p, float2 b, float r) {\n"
-            + "  float2 q = abs(p) - b + float2(r);\n"
-            + "  return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;\n"
+            + "uniform float2 page;\n"
+            + "uniform float unit;\n"
+            + "uniform float floorY;\n"
+            + "uniform float scrim;\n"
+            + "uniform float scrimTone;\n"
+            + "half3 at(float2 q) {\n"
+            + "  return content.eval(float2(q.x, min(q.y, floorY))).rgb;\n"
             + "}\n"
-            + "float bevel(float d, float z) {\n"
-            + "  if (d <= 0.0) return 0.0;\n"
-            + "  if (d >= z) return z;\n"
-            + "  return sqrt(d * (2.0 * z - d));\n"
+            + "half3 band(float y) {\n"
+            + "  half3 sum = half3(0.0);\n"
+            + "  for (int i = 0; i < 8; i++) {\n"
+            + "    sum += at(float2(origin.x + size.x * (float(i) + 0.5) / 8.0, y));\n"
+            + "  }\n"
+            + "  return sum / 8.0;\n"
             + "}\n"
             + "half4 main(float2 xy) {\n"
-            + "  float2 half_ = size * 0.5;\n"
-            + "  float2 p = xy - origin - half_;\n"
-            + "  float r = min(radius, min(half_.x, half_.y));\n"
-            + "  float sdf = rrSDF(p, half_, r);\n"
-            + "  float mask = 1.0 - smoothstep(-1.5, 0.5, sdf);\n"
+            + "  float2 p = xy - origin;\n"
+            + "  float2 coord = p / size;\n"
+            + "  float r = min(size.x, size.y) * 0.5;\n"
+            + "  float2 axis = float2(clamp(p.x, r, max(r, size.x - r)), size.y * 0.5);\n"
+            + "  float2 away = p - axis;\n"
+            + "  float far = length(away);\n"
+            + "  float mask = 1.0 - smoothstep(-1.0, 1.0, far - r);\n"
             + "  if (mask <= 0.0) return half4(0.0);\n"
-            + "  float inside = -sdf;\n"
-            + "  float edge = smoothstep(min(half_.x, half_.y) * 0.35, 0.0, inside);\n"
-            + "  float e = 2.0;\n"
-            + "  float hR = bevel(-rrSDF(p + float2(e, 0.0), half_, r), zRadius);\n"
-            + "  float hL = bevel(-rrSDF(p - float2(e, 0.0), half_, r), zRadius);\n"
-            + "  float hU = bevel(-rrSDF(p + float2(0.0, e), half_, r), zRadius);\n"
-            + "  float hD = bevel(-rrSDF(p - float2(0.0, e), half_, r), zRadius);\n"
-            + "  float2 grad = float2(hR - hL, hU - hD) / (2.0 * e);\n"
-            + "  float3 N = normalize(float3(-grad, 1.0));\n"
-            + "  float depth = smoothstep(0.0, zRadius, inside);\n"
-            // refraction: in and out of a biconvex pane, plus a little magnification
-            + "  float refrPow = 1.0 - 1.0 / 1.5;\n"
-            + "  float thick = bevel(inside, zRadius) * 2.0 / max(zRadius * 2.0, 1.0);\n"
-            + "  float2 refr = grad * refrPow;\n"
-            + "  float2 shift = (refr * 2.0 + refr * thick * 0.5) * 0.69 * 30.0;\n"
-            + "  shift += -p / max(half_, float2(1.0)) * 0.69 * 4.0 * depth;\n"
-            + "  float2 base = xy + shift;\n"
-            + "  float2 ca = N.xy * 0.05 * 18.0 * (edge * 0.7 + 0.3) * 2.0;\n"
-            + "  half3 col = half3(content.eval(base + ca).r, content.eval(base).g, content.eval(base - ca).b);\n"
-            + "  col = mix(col, half3(half(tint)), 0.55);\n"
-            + "  float fres = pow(1.0 - abs(N.z), 4.0);\n"
-            + "  float3 V = float3(0.0, 0.0, 1.0);\n"
-            + "  float sp = pow(max(dot(N, normalize(normalize(float3(0.4, -0.7, 1.0)) + V)), 0.0), 90.0)\n"
-            + "           + pow(max(dot(N, normalize(normalize(float3(-0.3, 0.5, 1.0)) + V)), 0.0), 50.0) * 0.3;\n"
-            + "  float stroke = smoothstep(-2.5, -1.5, sdf) * (1.0 - smoothstep(-1.0, 0.0, sdf));\n"
-            + "  stroke *= 0.4 + 0.6 * (0.5 - 0.5 * p.y / half_.y);\n"
-            + "  float rim = edge * 0.05 + smoothstep(5.0, 0.0, -sdf) * 0.03 + stroke * 0.45;\n"
-            + "  col += half3(half(sp * 0.25 + rim + fres * 0.05));\n"
-            + "  col = mix(col, half3(1.0), half(fres * 0.2));\n"
-            + "  return half4(col, 1.0) * half(mask);\n"
+            + "  float2 normal = far > 0.001 ? away / far : float2(0.0, 1.0);\n"
+            + "  float inside = max(r - far, 0.0) / unit;\n"
+            + "  float fromEdge = inside * unit / min(size.x, size.y);\n"
+            // warp is off by default, so there is no base component
+            + "  float edge = exp(-inside * 0.15);\n"
+            + "  float rim = exp(-inside * 0.8);\n"
+            + "  float2 side = min(coord, 1.0 - coord);\n"
+            + "  float corner = exp(-max(side.x, side.y) * min(size.x, size.y) / unit * 0.3) * 0.02;\n"
+            + "  float2 bend = normal * (edge * 0.01 + rim * 0.05 + corner)\n"
+            + "      + float2(-normal.y, normal.x) * sin(fromEdge * 25.0) * 0.1 * rim;\n"
+            + "  half3 color = at(xy + bend * page);\n"
+            + "  color = mix(color, half3(half(mix(1.0, 0.7, coord.y))), 0.2);\n"
+            + "  half3 top = band(origin.y + size.y * 0.1);\n"
+            + "  half3 mid = band(origin.y + size.y * 0.5);\n"
+            + "  half3 bottom = band(origin.y + size.y * 0.9);\n"
+            + "  float g = clamp((coord.y - 0.1) / 0.8, 0.0, 1.0);\n"
+            + "  half3 sampled = g < 0.5 ? mix(top, mid, half(g * 2.0)) : mix(mid, bottom, half(g * 2.0 - 1.0));\n"
+            + "  color = mix(color, sampled, 0.06);\n"
+            // ours, not the library's: enough of the theme's tone that the bar's icons stay readable
+            + "  color = mix(color, half3(half(scrimTone)), half(scrim));\n"
+            + "  return half4(color, 1.0) * half(mask);\n"
             + "}\n";
 
     private final ViewGroup owner;
@@ -88,6 +86,7 @@ final class Glass extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF panel = new RectF();
     private RuntimeShader shader;
+    private boolean broken;
     private boolean drawing;
 
     Glass(ViewGroup owner, android.content.Context tone) {
@@ -120,13 +119,21 @@ final class Glass extends Drawable {
         }
         canvas.drawRoundRect(panel, radius, radius, paint);
         paint.clearShadowLayer();
-        record(unit, night);
-        canvas.drawRenderNode(node);
+        if (broken) return;
+        try {
+            record(unit, night);
+            canvas.drawRenderNode(node);
+        } catch (IllegalArgumentException refused) {
+            // a shader this phone will not compile: the plain panel stays, YouTube goes on
+            broken = true;
+            android.util.Log.w("KitsuTube", "glass", refused);
+        }
     }
 
     /** Draw the views under the bar into our own node and run the lens over it. */
     private void record(float unit, boolean night) {
-        int pad = Math.round(24 * unit);
+        // the rim bends far: what it looks at has to be recorded too
+        int pad = Math.round(64 * unit);
         int left = Math.round(panel.left) - pad, top = Math.round(panel.top) - pad;
         int width = Math.round(panel.width()) + pad * 2, height = Math.round(panel.height()) + pad * 2;
         node.setPosition(left, top, left + width, top + height);
@@ -153,12 +160,16 @@ final class Glass extends Drawable {
         if (shader == null) shader = new RuntimeShader(SHADER);
         shader.setFloatUniform("origin", pad, pad);
         shader.setFloatUniform("size", panel.width(), panel.height());
-        shader.setFloatUniform("radius", panel.height() / 2f);
-        shader.setFloatUniform("zRadius", 18 * unit);
-        shader.setFloatUniform("tint", night ? 0.1f : 0.98f);
+        ViewGroup screen = (ViewGroup) owner.getParent();
+        shader.setFloatUniform("page", screen.getWidth(), screen.getHeight());
+        shader.setFloatUniform("unit", unit);
+        // below the screen there is nothing to look at
+        shader.setFloatUniform("floorY", screen.getHeight() - owner.getTop() - top - 1f);
+        shader.setFloatUniform("scrim", night ? 0.35f : 0.45f);
+        shader.setFloatUniform("scrimTone", night ? 0.06f : 1f);
         node.setRenderEffect(RenderEffect.createChainEffect(
                 RenderEffect.createRuntimeShaderEffect(shader, "content"),
-                RenderEffect.createBlurEffect(3 * unit, 3 * unit, Shader.TileMode.CLAMP)));
+                RenderEffect.createBlurEffect(8 * unit, 8 * unit, Shader.TileMode.CLAMP)));
     }
 
     @Override public void setAlpha(int alpha) {}
