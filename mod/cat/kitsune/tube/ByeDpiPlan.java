@@ -225,6 +225,32 @@ final class ByeDpiPlan {
         }
     }
 
+    // ------------------------------------------------- when the server's way is shut
+
+    /**
+     * One site that has only failed for a minute. A success starts it over, and so does a pause:
+     * two failures hours apart say nothing about the time between them.
+     */
+    static final class Stuck {
+        static final long AFTER = 60_000, PAUSE = 45_000;
+        static final int AT_LEAST = 3;
+        private long since = -1, last;
+        private int failures;
+
+        synchronized void ok() {
+            since = -1;
+        }
+
+        synchronized boolean failed(long now) {
+            if (since < 0 || now - last > PAUSE) {
+                since = now;
+                failures = 0;
+            }
+            last = now;
+            return ++failures >= AT_LEAST && now - since >= AFTER;
+        }
+    }
+
     // --------------------------------------------------------------- the check
 
     /** A host to open and how much of its answer must arrive (some filters cut after 16 KB). */

@@ -53,6 +53,31 @@ final class Dpi {
     /** Only through the relay / the relay first, the ways of splitting when it does not answer. */
     static volatile boolean relayOnly, relayFallback;
     private static volatile long relayDown;
+    /** Called once a run, when a site of Google's has not opened for a minute by any way we have. */
+    static volatile Runnable stuck;
+    private static final Map<String, ByeDpiPlan.Stuck> stuckSites = new ConcurrentHashMap<>();
+    private static volatile boolean stuckSaid;
+
+    private static void good(String host) {
+        ByeDpiPlan.Stuck one = stuckSites.get(site(host));
+        if (one != null) one.ok();
+    }
+
+    private static void bad(String host) {
+        if (!Relay.allowed(host.toLowerCase())) return;
+        if (!stuckSites.computeIfAbsent(site(host), k -> new ByeDpiPlan.Stuck()).failed(System.currentTimeMillis())) return;
+        Runnable say = stuck;
+        if (say == null || stuckSaid) return;
+        stuckSaid = true;
+        log(site(host) + " не открывается уже минуту");
+        say.run();
+    }
+
+    /** Nothing was done about it (no network at all, say): it may be said again. */
+    static void notStuck() {
+        stuckSites.clear();
+        stuckSaid = false;
+    }
     private static final java.util.ArrayDeque<String> events = new java.util.ArrayDeque<>();
     private static final long STARTED = System.currentTimeMillis();
 
@@ -610,6 +635,8 @@ final class Dpi {
     private static void serve(Socket client, boolean viaRelay) {
         Socket far = null;
         long opened = 0;
+        // set once the app has said its first words: a connection it merely dropped is no failure
+        String asked = null;
         try (Socket near = client) {
             near.setTcpNoDelay(true);
             InputStream from = near.getInputStream();
@@ -636,6 +663,7 @@ final class Dpi {
                         opened = System.currentTimeMillis() - opening0;
                         // the app speaks first: keep its first message, so a relay that stays silent can be redone
                         byte[] opening = port == 443 ? record(from) : null;
+                        if (opening != null && !viaRelay) asked = host;
                         if (opening != null && opening.length > 5 && opening[0] == 0x16) {
                             tunnel(near, from, relay, opening, host, true, port, opened);
                         } else {
@@ -645,6 +673,7 @@ final class Dpi {
                     }
                 }
                 byte[] hello = port == 443 ? record(from) : null;
+                if (hello != null && !viaRelay) asked = host;
                 if (hello != null && hello.length > 5 && hello[0] == 0x16) {
                     Answered answered;
                     try {
@@ -656,6 +685,7 @@ final class Dpi {
                         return;
                     }
                     far = answered.socket;
+                    good(host);
                     near.getOutputStream().write(answered.said);
                 } else {
                     far = open(host, port);
@@ -675,6 +705,7 @@ final class Dpi {
             pipe(near, far);
         } catch (Exception gone) {
             // a connection that did not work out: the app retries on its own
+            if (asked != null && far == null) bad(asked);
         } finally {
             if (far != null) {
                 try {
@@ -774,6 +805,8 @@ final class Dpi {
             }
         } finally {
             relay.close();
+            if (down.get() > 4096) good(host);
+            else if (down.get() == 0 && first != null && System.currentTimeMillis() - began > 4000) bad(host);
             log("через сервер " + host + ": открыто за " + opened + " мс, первый ответ через " + firstAnswer.get()
                     + " мс, ушло " + up + " Б, пришло " + down + " Б за "
                     + (System.currentTimeMillis() - began) / 1000.0 + " с");

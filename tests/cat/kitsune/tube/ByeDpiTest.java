@@ -40,9 +40,23 @@ public final class ByeDpiTest {
         restarts();
         timeouts();
         report();
+        stuck();
         if (System.getProperty("byedpi") != null) real(System.getProperty("byedpi"));
         System.out.println("ByeDPI: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    private static void stuck() {
+        ByeDpiPlan.Stuck one = new ByeDpiPlan.Stuck();
+        check("one failure is not stuck", !one.failed(0));
+        check("not before a minute", !one.failed(30_000) && !one.failed(59_000));
+        check("stuck after a minute of failures", one.failed(61_000));
+        one.ok();
+        check("a success starts over", !one.failed(62_000) && !one.failed(100_000) && !one.failed(121_000));
+        check("and counts a minute again", one.failed(122_000));
+        ByeDpiPlan.Stuck rare = new ByeDpiPlan.Stuck();
+        check("rare failures do not add up", !rare.failed(0) && !rare.failed(70_000) && !rare.failed(140_000)
+                && !rare.failed(210_000));
     }
 
     private static void parameters() {

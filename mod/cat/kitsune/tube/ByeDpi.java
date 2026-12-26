@@ -14,6 +14,8 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.VpnService;
+import android.os.Looper;
+import android.os.Handler;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -187,8 +189,58 @@ final class ByeDpi {
         return out.append("\n\nЛог\n").append(log.isEmpty() ? "пока пусто" : log).toString();
     }
 
+    private static Activity front;
+    private static boolean waiting;
+
+    /**
+     * The server's way has been shut for a minute: over to ByeDPI, saying so and what is left to do.
+     * Without the VPN permission only the person can go on, so the window leads to it.
+     */
+    private static void fallBack() {
+        Activity a = front;
+        if (a == null || a.isFinishing()) return;
+        waiting = false;
+        // another VPN carries the traffic then, and ByeDPI would take its place
+        if (!supported(a) || Net.byeDpi || otherVpn(a)) return;
+        ConnectivityManager net = a.getSystemService(ConnectivityManager.class);
+        Network now = net == null ? null : net.getActiveNetwork();
+        NetworkCapabilities what = now == null ? null : net.getNetworkCapabilities(now);
+        if (what == null || !what.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            Dpi.notStuck();
+            return;
+        }
+        String after = "\n• Подождите около минуты, пока подберётся стратегия.\n"
+                + "• Если видео всё равно не играют: настройки мода → Регион и доступ → ByeDPI → "
+                + "«Проверить заново», потом «Показать отчёт».";
+        Sheet sheet = new Sheet(a);
+        if (VpnService.prepare(a) == null) {
+            Style.prefs(a).edit().putBoolean("byedpi_on", true).putBoolean("byedpi_auto_start", true).apply();
+            send(a, ByeDpiService.START);
+            sheet.setTitle("Переключено на ByeDPI")
+                    .setMessage("Сервер KitsuTube не отвечает уже минуту. Что сделать:\n\n"
+                            + "• Нажмите «Перезапустить»." + after)
+                    .setPositiveButton("Перезапустить", (d, w) -> {
+                        Intent start = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());
+                        a.startActivity(Intent.makeRestartActivityTask(start.getComponent()));
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    });
+        } else {
+            sheet.setTitle("Переключаемся на ByeDPI")
+                    .setMessage("Сервер KitsuTube не отвечает уже минуту. Что сделать:\n\n"
+                            + "• Нажмите «Разрешить VPN» и согласитесь в окне Android. Это VPN внутри "
+                            + "телефона, только для YouTube.\n• Нажмите «Перезапустить»." + after)
+                    .setPositiveButton("Разрешить VPN", (d, w) -> a.startActivity(SettingsActivity.allowByeDpi(a)));
+        }
+        sheet.setNegativeButton("Позже", null).show();
+    }
+
     /** Start and pause with the app's own screens. */
     static void install(Application app) {
+        Handler main = new Handler(Looper.getMainLooper());
+        Dpi.stuck = () -> main.post(() -> {
+            waiting = true;
+            fallBack();
+        });
         if (on(app) && !autostart(app)) Style.prefs(app).edit().putBoolean("byedpi_on", false).apply();
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             private int shown;
@@ -208,8 +260,17 @@ final class ByeDpi {
             }
 
             @Override public void onActivityCreated(Activity a, Bundle b) { }
-            @Override public void onActivityResumed(Activity a) { }
-            @Override public void onActivityPaused(Activity a) { }
+            @Override
+            public void onActivityResumed(Activity a) {
+                front = a;
+                if (waiting) fallBack();
+            }
+
+            @Override
+            public void onActivityPaused(Activity a) {
+                if (front == a) front = null;
+            }
+
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
             @Override public void onActivityDestroyed(Activity a) { }
         });

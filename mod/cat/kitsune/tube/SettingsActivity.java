@@ -51,6 +51,16 @@ public final class SettingsActivity extends Activity {
         if (getActionBar() != null) getActionBar().hide();
         where = saved != null ? saved.getInt("page") : getIntent().getIntExtra("page", HOME);
         show(false);
+        if (saved == null && getIntent().getBooleanExtra("allow_byedpi", false)) {
+            Intent allow = android.net.VpnService.prepare(this);
+            if (allow != null) startActivityForResult(allow, ALLOW_VPN);
+            else turnOnByeDpi();
+        }
+    }
+
+    /** The ByeDPI page, going straight to the VPN permission (see ByeDpi.fallBack). */
+    static Intent allowByeDpi(Context c) {
+        return new Intent(c, SettingsActivity.class).putExtra("page", BYEDPI).putExtra("allow_byedpi", true);
     }
 
     @Override
@@ -1339,7 +1349,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private void turnOnByeDpi() {
-        Style.prefs(this).edit().putBoolean("byedpi_on", true).apply();
+        SharedPreferences.Editor prefs = Style.prefs(this).edit().putBoolean("byedpi_on", true);
+        // asked for from the window of a shut server: it has to come back by itself after the restart
+        if (getIntent().getBooleanExtra("allow_byedpi", false)) prefs.putBoolean("byedpi_auto_start", true);
+        prefs.apply();
         ByeDpi.send(this, ByeDpiService.START);
         show(false);
         // QUIC and a proxy are settled when the app starts: both change only with a restart
