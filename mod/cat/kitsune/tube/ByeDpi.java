@@ -62,7 +62,13 @@ final class ByeDpi {
      * VpnService.prepare() takes the place of another VPN that is running, so that is looked at first.
      */
     static boolean starts(Context c) {
-        return on(c) && autostart(c) && supported(c) && !otherVpn(c) && VpnService.prepare(c) == null;
+        return on(c) && autostart(c) && supported(c) && (up(c) || !otherVpn(c)) && VpnService.prepare(c) == null;
+    }
+
+    /** Whether our own VPN is up, as far as its service has said. */
+    static boolean up(Context c) {
+        String state = status(c).getProperty("state", "off");
+        return state.equals("working") || state.equals("starting") || state.equals("searching");
     }
 
     /** A VPN that is not ours; only meaningful while ours is not up. */
@@ -136,7 +142,9 @@ final class ByeDpi {
 
             @Override
             public void onActivityStarted(Activity a) {
-                if (shown++ == 0 && on(a) && supported(a)) send(a, ByeDpiService.START);
+                if (shown++ != 0 || !supported(a)) return;
+                if (on(a)) send(a, ByeDpiService.START);
+                else if (up(a)) send(a, ByeDpiService.STOP);
             }
 
             @Override

@@ -158,6 +158,8 @@ public final class ByeDpiService extends VpnService {
         }
         handler.removeCallbacks(idle);
         if (wanted && !changed && proxy != null && proxy.isAlive() && tun != null) return;
+        // nothing helped on this network: coming back to YouTube does not search it all over again
+        if (wanted && !changed && state.equals("failed")) return;
         wanted = true;
         keep();
         bringUp();
@@ -190,14 +192,7 @@ public final class ByeDpiService extends VpnService {
             shutdown("error", "Нет разрешения на VPN. Выключите и включите ByeDPI снова.");
             return;
         }
-        if (network == null) {
-            Network active = connectivity.getActiveNetwork();
-            NetworkCapabilities what = active == null ? null : connectivity.getNetworkCapabilities(active);
-            if (what != null && !what.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                network = active;
-                kind = what.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "mobile" : "wifi";
-            }
-        }
+        learnNetwork();
         ByeDpiPlan.Preset preset = current();
         set("starting", preset.name, "");
         try {
@@ -213,6 +208,17 @@ public final class ByeDpiService extends VpnService {
         note("включён, стратегия «" + preset.name + "», сеть " + label(kind()));
         if (!manual && !saved.contains("best_" + kind()) && !saving()) test();
         else set("working", preset.name, "");
+    }
+
+    /** The network under us, when the callback has not said it yet. */
+    private void learnNetwork() {
+        if (network != null) return;
+        Network active = connectivity.getActiveNetwork();
+        NetworkCapabilities what = active == null ? null : connectivity.getNetworkCapabilities(active);
+        if (what != null && !what.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+            network = active;
+            kind = what.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "mobile" : "wifi";
+        }
     }
 
     private static int freePort() throws IOException {
@@ -447,6 +453,7 @@ public final class ByeDpiService extends VpnService {
 
     private void test() {
         final int mine = ++generation;
+        learnNetwork();
         final boolean byHand = manual;
         final String forKind = kind();
         final ByeDpiPlan.Preset[] presets = byHand ? new ByeDpiPlan.Preset[]{current()} : ByeDpiPlan.PRESETS;

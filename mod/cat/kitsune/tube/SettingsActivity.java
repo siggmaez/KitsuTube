@@ -1323,7 +1323,7 @@ public final class SettingsActivity extends Activity {
             if (allow != null) startActivityForResult(allow, ALLOW_VPN);
             else turnOnByeDpi();
         };
-        boolean other = !ByeDpi.running(this) && ByeDpi.otherVpn(this);
+        boolean other = !ByeDpi.up(this) && ByeDpi.otherVpn(this);
         new Sheet(this).setTitle(other ? "Сейчас работает другой VPN" : "Зачем нужно разрешение на VPN")
                 .setMessage((other ? "Android держит только один VPN: если продолжить, другой отключится.\n\n" : "")
                         + "Android попросит разрешить VPN. Это VPN внутри телефона и только для YouTube: он "
