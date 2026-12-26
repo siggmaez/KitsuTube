@@ -304,6 +304,22 @@ def resource_files(aapt2, path):
     return files
 
 
+def native_libs():
+    """ByeDPI's two libraries, built by native/build.sh (on GitHub Actions); name in the apk -> bytes."""
+    out = {}
+    for abi in ("arm64-v8a", "armeabi-v7a"):
+        for name in ("libbyedpi.so", "libhev-socks5-tunnel.so"):
+            path = os.path.join(ROOT, "native", "out", abi, name)
+            if os.path.exists(path):
+                with open(path, "rb") as handle:
+                    out["lib/%s/%s" % (abi, name)] = handle.read()
+    if len(out) != 4:
+        if os.environ.get("KITSUTUBE_NEED_NATIVE"):
+            sys.exit("the native libraries are missing: run native/build.sh")
+        say("warning: no native libraries, ByeDPI will say it is not supported")
+    return out
+
+
 def layer(sdk, base_path):
     """Everything KitsuTube puts over the patched apk: name -> bytes."""
     values = os.path.join(WORK, "values.txt")
@@ -330,6 +346,7 @@ def layer(sdk, base_path):
         dex = [n for n in base.namelist() if re.fullmatch(r"classes\d*\.dex", n)]
     number = 1 + max(int(n[7:-4] or 1) for n in dex)
     changed.update(hooks(base_path))
+    changed.update(native_libs())
     changed["classes%d.dex" % number] = mod_dex(sdk)
     changed["assets/kitsutube/extractor.jar"] = extractor_jar(sdk)
     for name, source in (("assets/kitsutube/microg.apk", tool("microg.apk")),

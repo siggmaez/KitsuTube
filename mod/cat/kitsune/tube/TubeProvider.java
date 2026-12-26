@@ -23,6 +23,7 @@ public final class TubeProvider extends ContentProvider {
         Watch.context = context.getApplicationContext();
         Skin.load(context);
         Net.start(context);
+        ByeDpi.install((Application) context.getApplicationContext());
         Plugins.start(context);
         Extras.install((Application) context.getApplicationContext());
         return true;

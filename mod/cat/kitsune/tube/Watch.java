@@ -37,6 +37,11 @@ import java.util.Map;
  */
 public final class Watch {
 
+    /** Called from YouTube's code: whether Cronet may use QUIC. Not beside ByeDPI, which works on TCP. */
+    public static boolean quic(boolean wanted) {
+        return wanted && !Net.byeDpi;
+    }
+
     /** Called from YouTube's code: the proxy Chromium's network stack reads. */
     public static android.net.ProxyInfo proxy(android.net.ProxyInfo real) {
         return Net.system(real);

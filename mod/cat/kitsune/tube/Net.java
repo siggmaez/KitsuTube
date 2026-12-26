@@ -85,8 +85,11 @@ final class Net {
         int route = route(c);
         Log.i("KitsuTube", "route: " + ROUTES[route] + (route == AUTO ? (inRussia(c) ? ", Russian SIM or network" : ", not Russia") : ""));
         if (route == AUTO) route = inRussia(c) ? BYPASS : DIRECT;
+        // ByeDPI takes all of YouTube's traffic into its own VPN: a proxy set here would go round it
+        byeDpi = ByeDpi.starts(c);
+        if (byeDpi) route = DIRECT;
         Dpi.relayFallback = route == BYPASS && route(c) == AUTO && Auth.allows(c);
-        Dpi.relayOnly = route == RELAY;
+        Dpi.relayOnly = !byeDpi && route(c) == RELAY;
         if (route == RELAY) route = BYPASS;
         try {
             if (route == BYPASS) {
@@ -120,6 +123,9 @@ final class Net {
             youtube.edit().remove("country").remove("kitsutube_country").apply();
         }
     }
+
+    /** Whether this run of the app started with ByeDPI: QUIC is then left off (see Watch.quic). */
+    static volatile boolean byeDpi;
 
     /** The port of the local proxy, 0 while there is none. */
     static volatile int local;

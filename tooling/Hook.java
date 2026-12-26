@@ -59,6 +59,7 @@ import java.util.zip.ZipFile;
  * 9. A caption style, once made, goes to cat.kitsune.tube.Subtitles.
  * 10. The circle of the list avatars is made by cat.kitsune.tube.Shapes.
  * 11. Dialog.show goes through cat.kitsune.tube.Ui, for the plugins.
+ * 12. Cronet's builder is told whether it may use QUIC (Watch.quic): not while ByeDPI is on.
  * Only the dex files that changed are written.
  */
 public final class Hook {
@@ -76,7 +77,7 @@ public final class Hook {
     private static final String LAYER =
             "Lcom/google/android/libraries/multiplatform/elements/paintunit/PaintUnitLayer;";
 
-    private static int layers, circles;
+    private static int layers, circles, quics;
     private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs;
 
     public static void main(String[] args) throws Exception {
@@ -93,13 +94,13 @@ public final class Hook {
                 System.out.println(entry.getName() + " rewritten");
             }
         }
-        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3 || dialogs == 0 || layers < 5) {
+        if (states == 0 || metadata == 0 || models == 0 || layouts == 0 || resolvers != 1 || bound < 4 || systems != 1 || waves == 0 || styles != 2 || shapes < 3 || dialogs == 0 || layers < 5 || quics == 0) {
             throw new IllegalStateException("hooks did not apply: " + states + ", " + metadata + ", " + models
-                    + ", resolver " + resolvers + ", bound " + bound + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes);
+                    + ", quic " + quics + ", resolver " + resolvers + ", bound " + bound + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes);
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers + ", circle calls " + circles);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers + ", circle calls " + circles + ", quic " + quics);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -379,6 +380,26 @@ public final class Hook {
                 method.getHiddenApiRestrictions(), changed);
     }
 
+    /** enableQuic(boolean) of a Cronet engine builder: the name is Cronet's own and is kept. */
+    private static boolean isQuic(Method method) {
+        return method.getName().equals("enableQuic") && method.getImplementation() != null
+                && method.getParameterTypes().size() == 1 && method.getParameterTypes().get(0).toString().equals("Z");
+    }
+
+    /** What it was given goes through Watch first. */
+    private static Method quic(Method method) {
+        MethodImplementation body = method.getImplementation();
+        int register = body.getRegisterCount() - 1;
+        ImmutableMethodReference to = new ImmutableMethodReference(WATCH, "quic", Arrays.asList("Z"), "Z");
+        MutableMethodImplementation changed = new MutableMethodImplementation(body);
+        changed.addInstruction(0, new BuilderInstruction11x(Opcode.MOVE_RESULT, register));
+        changed.addInstruction(0, register < 16
+                ? new BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, register, 0, 0, 0, 0, to)
+                : new BuilderInstruction3rc(Opcode.INVOKE_STATIC_RANGE, register, 1, to));
+        quics++;
+        return with(method, changed);
+    }
+
     /** Chromium's reading of the system proxy: bvdg.a(ProxyInfo). */
     private static boolean isSystemProxy(Method method) {
         List<? extends CharSequence> takes = method.getParameterTypes();
@@ -501,7 +522,8 @@ public final class Hook {
         for (ClassDef type : dex.getClasses()) {
             for (Method method : type.getMethods()) {
                 if (isModel(method) || isResolver(method) || isBinding(method) || isSystemProxy(method)
-                        || isTimeBar(method) || isCaptionStyle(method) || isAvatarImage(method) || isLayer(method)) return true;
+                        || isTimeBar(method) || isCaptionStyle(method) || isAvatarImage(method) || isLayer(method)
+                        || isQuic(method)) return true;
                 if (method.getImplementation() == null) continue;
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
@@ -650,7 +672,8 @@ public final class Hook {
                         : isTimeBar(method) ? waved(usual.rewrite(method))
                         : isCaptionStyle(method) ? restyled(usual.rewrite(method))
                         : isAvatarImage(method) ? reshaped(usual.rewrite(method))
-                        : isLayer(method) ? outlined(usual.rewrite(method)) : usual.rewrite(method);
+                        : isLayer(method) ? outlined(usual.rewrite(method))
+                        : isQuic(method) ? quic(usual.rewrite(method)) : usual.rewrite(method);
                 // last, so that the hooks above find their own calls as they were
                 return method -> rounded(special.rewrite(method));
             }

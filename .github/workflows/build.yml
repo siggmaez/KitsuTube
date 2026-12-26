@@ -32,6 +32,25 @@ jobs:
 
       - run: pip install bsdiff4
 
+      - name: Tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests"
+          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/ByeDpiPlan.java tests/cat/kitsune/tube/ByeDpiTest.java
+          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
+
+      - name: Native libraries from the cache
+        id: native
+        uses: actions/cache@v4
+        with:
+          path: native/out
+          key: native-${{ hashFiles('native/build.sh') }}
+
+      - name: Build ByeDPI and the tunnel
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018" bash native/build.sh
+
       - name: Fetch the stock YouTube
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,6 +68,8 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
 
       - name: Build
+        env:
+          KITSUTUBE_NEED_NATIVE: "1"
         run: python build.py "$RUNNER_TEMP/base.apk" --keystore "$RUNNER_TEMP/release.keystore"
 
       - uses: actions/upload-artifact@v4

@@ -33,7 +33,8 @@ public final class Layer {
             TARGET_PACKAGE = 0x01010021, TARGET_CLASS = 0x0101002f, TITLE = 0x010101e1,
             KEY = 0x010101e8, FOREGROUND_TYPE = 0x01010599,
             ICON = 0x01010002, ROUND_ICON = 0x0101052c, RESOURCE = 0x01010025, PROCESS = 0x01010011,
-            LAUNCH_MODE = 0x0101001d, TASK_AFFINITY = 0x01010012, NO_RECENTS = 0x01010017;
+            LAUNCH_MODE = 0x0101001d, TASK_AFFINITY = 0x01010012, NO_RECENTS = 0x01010017,
+            PERMISSION = 0x01010006, VALUE = 0x01010024, EXTRACT_NATIVE = 0x010104ea;
 
     private static File out;
 
@@ -270,6 +271,19 @@ public final class Layer {
         text(service, "name", NAME, "cat.kitsune.tube.DownloadService");
         value(service, "exported", EXPORTED, ValueType.BOOLEAN, 0);
         value(service, "foregroundServiceType", FOREGROUND_TYPE, ValueType.HEX, 1);
+
+        // ByeDPI: a VPN for this app alone, in a process of its own
+        ResXmlElement vpn = app.newElement("service");
+        text(vpn, "name", NAME, "cat.kitsune.tube.ByeDpiService");
+        value(vpn, "exported", EXPORTED, ValueType.BOOLEAN, 0);
+        text(vpn, "permission", PERMISSION, "android.permission.BIND_VPN_SERVICE");
+        text(vpn, "process", PROCESS, ":byedpi");
+        text(vpn.newElement("intent-filter").newElement("action"), "name", NAME, "android.net.VpnService");
+        ResXmlElement always = vpn.newElement("meta-data");
+        text(always, "name", NAME, "android.net.VpnService.SUPPORTS_ALWAYS_ON");
+        value(always, "value", VALUE, ValueType.BOOLEAN, 0);
+        // ByeDPI is a program: it has to lie in the file system to be run
+        value(app, "extractNativeLibs", EXTRACT_NATIVE, ValueType.BOOLEAN, -1);
     }
 
     private static ResXmlElement activity(ResXmlElement app, String name, int theme) {

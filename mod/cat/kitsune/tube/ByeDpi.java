@@ -1,0 +1,156 @@
+/*
+ * KitsuTube (GPL-3.0). "ByeDPI" as the app sees it: the settings, the orders sent to the service
+ * (which lives in a process of its own, ":byedpi") and what that service last wrote down.
+ */
+package cat.kitsune.tube;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.Application;
+import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.VpnService;
+import android.os.Bundle;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Properties;
+
+final class ByeDpi {
+
+    private ByeDpi() {
+    }
+
+    /** A build without the native parts, or a phone of another kind, cannot do it. */
+    static boolean supported(Context c) {
+        return new File(c.getApplicationInfo().nativeLibraryDir, "libbyedpi.so").exists();
+    }
+
+    static boolean on(Context c) {
+        return Style.prefs(c).getBoolean("byedpi_on", false);
+    }
+
+    static boolean autostart(Context c) {
+        return Style.prefs(c).getBoolean("byedpi_auto_start", true);
+    }
+
+    static boolean manual(Context c) {
+        return Style.prefs(c).getBoolean("byedpi_manual", false);
+    }
+
+    /** The preset of the manual mode; "custom" for the user's own options. */
+    static String preset(Context c) {
+        return Style.prefs(c).getString("byedpi_preset", ByeDpiPlan.PRESETS[0].id);
+    }
+
+    static String custom(Context c) {
+        return Style.prefs(c).getString("byedpi_custom", "");
+    }
+
+    /**
+     * Whether YouTube is about to go through ByeDPI. Asked at start-up: the other ways then stay off.
+     * VpnService.prepare() takes the place of another VPN that is running, so that is looked at first.
+     */
+    static boolean starts(Context c) {
+        return on(c) && autostart(c) && supported(c) && !otherVpn(c) && VpnService.prepare(c) == null;
+    }
+
+    /** A VPN that is not ours; only meaningful while ours is not up. */
+    static boolean otherVpn(Context c) {
+        ConnectivityManager net = c.getSystemService(ConnectivityManager.class);
+        if (net == null) return false;
+        for (Network one : net.getAllNetworks()) {
+            NetworkCapabilities what = net.getNetworkCapabilities(one);
+            if (what != null && what.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+        }
+        return false;
+    }
+
+    /** Whether the service's process is alive (what it wrote may be older than the process). */
+    static boolean running(Context c) {
+        ActivityManager apps = c.getSystemService(ActivityManager.class);
+        List<ActivityManager.RunningAppProcessInfo> all = apps == null ? null : apps.getRunningAppProcesses();
+        if (all == null) return false;
+        for (ActivityManager.RunningAppProcessInfo one : all) {
+            if (one.processName.endsWith(":byedpi")) return true;
+        }
+        return false;
+    }
+
+    static void send(Context c, String action) {
+        Intent order = new Intent(c, ByeDpiService.class).setAction(action)
+                .putExtra("manual", manual(c)).putExtra("preset", preset(c)).putExtra("custom", custom(c));
+        try {
+            c.startService(order);
+        } catch (RuntimeException notNow) {
+            // the app is in the background: the next time it is opened will do
+            Log.w("KitsuTube", "byedpi: " + action + " not sent", notNow);
+        }
+    }
+
+    static File folder(Context c) {
+        File folder = new File(c.getFilesDir(), "byedpi");
+        folder.mkdirs();
+        return folder;
+    }
+
+    /** state, preset, detail, wifi, mobile, at. */
+    static Properties status(Context c) {
+        Properties out = new Properties();
+        try (Reader in = new InputStreamReader(new FileInputStream(new File(folder(c), "status")),
+                StandardCharsets.UTF_8)) {
+            out.load(in);
+        } catch (IOException none) {
+            // nothing has run yet
+        }
+        String state = out.getProperty("state", "off");
+        if ((state.equals("working") || state.equals("starting") || state.equals("searching")) && !running(c)) {
+            out.setProperty("state", "off");
+        }
+        return out;
+    }
+
+    static String log(Context c) {
+        try {
+            return new String(Files.readAllBytes(new File(folder(c), "log.txt").toPath()), StandardCharsets.UTF_8).trim();
+        } catch (IOException none) {
+            return "";
+        }
+    }
+
+    /** Start and pause with the app's own screens. */
+    static void install(Application app) {
+        if (on(app) && !autostart(app)) Style.prefs(app).edit().putBoolean("byedpi_on", false).apply();
+        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            private int shown;
+
+            @Override
+            public void onActivityStarted(Activity a) {
+                if (shown++ == 0 && on(a) && supported(a)) send(a, ByeDpiService.START);
+            }
+
+            @Override
+            public void onActivityStopped(Activity a) {
+                if (--shown == 0 && !a.isChangingConfigurations() && on(a) && running(a)) {
+                    send(a, ByeDpiService.HIDDEN);
+                }
+            }
+
+            @Override public void onActivityCreated(Activity a, Bundle b) { }
+            @Override public void onActivityResumed(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        });
+    }
+}
