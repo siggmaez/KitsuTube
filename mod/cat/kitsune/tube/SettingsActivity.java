@@ -1342,8 +1342,9 @@ public final class SettingsActivity extends Activity {
         Style.prefs(this).edit().putBoolean("byedpi_on", true).apply();
         ByeDpi.send(this, ByeDpiService.START);
         show(false);
-        // a proxy set at start-up would lead round the VPN: it goes only with a restart
-        if (Net.local != 0 || System.getProperty("https.proxyHost") != null) again();
+        // QUIC and a proxy are settled when the app starts: both change only with a restart
+        if (ByeDpi.autostart(this) && !Net.byeDpi
+                || Net.local != 0 || System.getProperty("https.proxyHost") != null) again();
         else column.postDelayed(() -> watchByeDpi(""), 700);
     }
 

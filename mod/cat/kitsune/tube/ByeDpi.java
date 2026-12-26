@@ -181,6 +181,8 @@ final class ByeDpi {
         }
         PowerManager power = c.getSystemService(PowerManager.class);
         out.append("\nЭкономия батареи: ").append(power != null && power.isPowerSaveMode() ? "да" : "нет");
+        out.append("\nQUIC в этом запуске: ")
+                .append(Net.byeDpi ? "выключен" : "включён (перезапустите YouTube)");
         String log = log(c);
         return out.append("\n\nЛог\n").append(log.isEmpty() ? "пока пусто" : log).toString();
     }
