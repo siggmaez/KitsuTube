@@ -658,12 +658,15 @@ final class Dpi {
                 }
                 if (google && (viaRelay || relayOnly || relayFallback && splitFailed && relayLive)) {
                     long opening0 = System.currentTimeMillis();
+                    // with the server as the only way, not reaching it is the failure itself
+                    if (relayOnly && !viaRelay) asked = host;
                     Relay relay = openRelay(host, port, viaRelay || relayOnly);
                     if (relay != null) {
                         opened = System.currentTimeMillis() - opening0;
                         // the app speaks first: keep its first message, so a relay that stays silent can be redone
                         byte[] opening = port == 443 ? record(from) : null;
-                        if (opening != null && !viaRelay) asked = host;
+                        // from here the tunnel says itself how it went
+                        asked = null;
                         if (opening != null && opening.length > 5 && opening[0] == 0x16) {
                             tunnel(near, from, relay, opening, host, true, port, opened);
                         } else {
@@ -681,6 +684,7 @@ final class Dpi {
                     } catch (IOException none) {
                         Relay relay = relayFallback && relayLive && google ? openRelay(host, port, false) : null;
                         if (relay == null) throw none;
+                        asked = null;
                         tunnel(near, from, relay, hello, host, false, port, 0);
                         return;
                     }
