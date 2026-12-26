@@ -6,3 +6,5 @@ __pycache__/
 *.kpatch
 *.keystore
 .wrangler/
+native/out/
+native/work/
