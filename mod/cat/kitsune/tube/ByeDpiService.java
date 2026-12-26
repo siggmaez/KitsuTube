@@ -30,11 +30,12 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.net.Inet4Address;
@@ -58,7 +59,8 @@ import java.util.concurrent.TimeUnit;
 public final class ByeDpiService extends VpnService {
 
     static final String START = "cat.kitsune.tube.byedpi.START", STOP = "cat.kitsune.tube.byedpi.STOP",
-            TEST = "cat.kitsune.tube.byedpi.TEST", HIDDEN = "cat.kitsune.tube.byedpi.HIDDEN";
+            TEST = "cat.kitsune.tube.byedpi.TEST", HIDDEN = "cat.kitsune.tube.byedpi.HIDDEN",
+            REPORT = "cat.kitsune.tube.byedpi.REPORT";
 
     private static final int PROBE_MS = 6000, MTU = 8500;
     private static final long IDLE_MS = 30 * 60_000L, IDLE_SAVING_MS = 5 * 60_000L;
@@ -133,12 +135,19 @@ public final class ByeDpiService extends VpnService {
             }
             return;
         }
+        if (REPORT.equals(action)) {
+            note(snapshot());
+            if (wanted) set(state, using, detail);
+            else stopSelf();
+            return;
+        }
         if (STOP.equals(action)) {
             shutdown("off", "");
             return;
         }
         if (HIDDEN.equals(action)) {
             if (!wanted) return;
+            note("YouTube скрыт; " + snapshot());
             idleBytes = bytes();
             handler.removeCallbacks(idle);
             handler.postDelayed(idle, saving() ? IDLE_SAVING_MS : IDLE_MS);
@@ -233,12 +242,13 @@ public final class ByeDpiService extends VpnService {
                 getApplicationInfo().nativeLibraryDir + "/libbyedpi.so", at, socketPath(), args));
         builder.redirectErrorStream(true);
         Process started = builder.start();
+        String[] last = {""};
         Thread drain = new Thread(() -> {
-            // what it prints may name addresses: read, so that it does not block, and dropped
-            byte[] buffer = new byte[4096];
-            try (InputStream out = started.getInputStream()) {
-                while (out.read(buffer) >= 0) {
-                    // nothing
+            // what it prints may name addresses: only the last line is held, for a failed start, masked
+            try (BufferedReader out = new BufferedReader(
+                    new InputStreamReader(started.getInputStream(), StandardCharsets.UTF_8))) {
+                for (String line; (line = out.readLine()) != null; ) {
+                    if (!line.trim().isEmpty()) last[0] = line.trim();
                 }
             } catch (IOException gone) {
                 // it has ended
@@ -255,7 +265,12 @@ public final class ByeDpiService extends VpnService {
                 Dpi.pause(50);
             }
         }
+        boolean alive = started.isAlive();
+        String ended = alive ? "не слушает порт" : "вышел с кодом " + started.exitValue();
         started.destroy();
+        Dpi.pause(100);
+        String said = ByeDpiPlan.masked(last[0]);
+        handler.post(() -> note("ByeDPI " + ended + (said.isEmpty() ? "" : ": " + said)));
         throw new IOException("byedpi did not start: check the options");
     }
 
@@ -279,11 +294,11 @@ public final class ByeDpiService extends VpnService {
         if (proxy != which || !wanted) return;
         proxy = null;
         if (!restarts.allow(System.currentTimeMillis())) {
-            note("прокси падает снова и снова, остановлен");
+            note("прокси падает снова и снова, остановлен; " + snapshot());
             shutdown("failed", "ByeDPI несколько раз подряд упал. Смените стратегию.");
             return;
         }
-        note("прокси упал, перезапуск");
+        note("прокси упал (код " + (which.isAlive() ? "?" : String.valueOf(which.exitValue())) + "), перезапуск");
         try {
             startProxy(current().args);
         } catch (IOException | RuntimeException failed) {
@@ -338,6 +353,7 @@ public final class ByeDpiService extends VpnService {
     }
 
     private void shutdown(String why, String words) {
+        if (tun != null) note("перед остановкой: " + snapshot());
         generation++;
         wanted = false;
         keep();
@@ -402,6 +418,24 @@ public final class ByeDpiService extends VpnService {
         }
     };
 
+    /** How things stand this moment, for the log: no addresses, only what and how much. */
+    private String snapshot() {
+        StringBuilder out = new StringBuilder("состояние ").append(state)
+                .append(", прокси ").append(proxy != null && proxy.isAlive() ? "жив" : "нет")
+                .append(", туннель ").append(tun != null ? "есть" : "нет")
+                .append(", сеть ").append(label(kind())).append(hasSixth() ? ", IPv6" : ", без IPv6");
+        try {
+            long[] now = tun == null ? null : Tun.TProxyGetStats();
+            if (now != null && now.length >= 4) {
+                out.append(", ушло ").append(now[0]).append(" пак./").append(now[1] / 1024)
+                        .append(" КБ, пришло ").append(now[2]).append(" пак./").append(now[3] / 1024).append(" КБ");
+            }
+        } catch (UnsatisfiedLinkError never) {
+            out.append(", библиотека туннеля не загрузилась");
+        }
+        return out.toString();
+    }
+
     // ------------------------------------------------------------ the network
 
     private void watchNetwork() {
@@ -426,7 +460,7 @@ public final class ByeDpiService extends VpnService {
         if (!wanted || same && nowKind.equals(before)) return;
         int what = ByeDpiPlan.onNetwork(before, nowKind, manual, saved.getString("best_" + nowKind, null), same);
         if (what == ByeDpiPlan.NOTHING) return;
-        note("сеть: " + label(nowKind));
+        note("сеть: " + label(nowKind) + "; до смены " + snapshot());
         generation++;
         if (what == ByeDpiPlan.TEST && saving()) what = ByeDpiPlan.RECONNECT;
         // after a failed search there is no tunnel: the new network gets a new one
@@ -462,13 +496,22 @@ public final class ByeDpiService extends VpnService {
         tests.execute(() -> {
             InetAddress[] to = new InetAddress[ByeDpiPlan.TARGETS.length];
             for (int i = 0; i < to.length; i++) to[i] = address(ByeDpiPlan.TARGETS[i].host);
-            for (InetAddress one : to) {
-                if (one == null) {
+            for (int i = 0; i < to.length; i++) {
+                if (to[i] == null) {
+                    final String which = ByeDpiPlan.brief(ByeDpiPlan.TARGETS[i]);
+                    handler.post(() -> note("DNS не ответил для " + which));
                     handler.post(() -> {
                         if (mine == generation) tested(null, forKind, byHand, "Нет сети или не отвечает DNS.");
                     });
                     return;
                 }
+            }
+            // how it goes with ByeDPI changing nothing: tells a filter from a plain lack of network
+            try {
+                measure(new ByeDpiPlan.Preset("plain", "без обхода", ""), to);
+                if (mine != generation) return;
+            } catch (IOException broken) {
+                handler.post(() -> note("проверка без обхода не запустилась"));
             }
             int[] number = {0};
             ByeDpiPlan.Score won = ByeDpiPlan.choose(presets, preset -> {
@@ -477,10 +520,7 @@ public final class ByeDpiService extends VpnService {
                         set("searching", preset.name, "Проверяю " + (++number[0]) + " из " + presets.length);
                     }
                 });
-                ByeDpiPlan.Score score = measure(preset, to);
-                handler.post(() -> note("«" + preset.name + "»: " + score.passed + " из " + score.of
-                        + ", " + score.millis + " мс"));
-                return score;
+                return measure(preset, to);
             }, () -> mine != generation);
             handler.post(() -> {
                 if (mine == generation) tested(won, forKind, byHand, null);
@@ -506,23 +546,34 @@ public final class ByeDpiService extends VpnService {
         Process one = launch(at, preset.args);
         long began = System.currentTimeMillis();
         int passed = 0;
+        StringBuilder each = new StringBuilder();
         try {
             Future<?>[] all = new Future<?>[to.length];
             for (int i = 0; i < to.length; i++) {
                 final int k = i;
-                all[i] = probes.submit(() -> ByeDpiPlan.probe(at, to[k], ByeDpiPlan.TARGETS[k], PROBE_MS));
+                all[i] = probes.submit(() -> {
+                    String why = ByeDpiPlan.why(at, to[k], ByeDpiPlan.TARGETS[k], PROBE_MS);
+                    return why == null ? "ok" : why;
+                });
             }
-            for (Future<?> answer : all) {
+            for (int i = 0; i < all.length; i++) {
+                String said;
                 try {
-                    if (Boolean.TRUE.equals(answer.get(PROBE_MS * 2, TimeUnit.MILLISECONDS))) passed++;
+                    said = String.valueOf(all[i].get(PROBE_MS * 2, TimeUnit.MILLISECONDS));
                 } catch (Exception late) {
-                    answer.cancel(true);
+                    all[i].cancel(true);
+                    said = "завис";
                 }
+                if (said.equals("ok")) passed++;
+                each.append(i == 0 ? "" : "; ").append(ByeDpiPlan.brief(ByeDpiPlan.TARGETS[i])).append(' ').append(said);
             }
         } finally {
             one.destroy();
         }
-        return new ByeDpiPlan.Score(preset, passed, to.length, System.currentTimeMillis() - began);
+        long took = System.currentTimeMillis() - began;
+        String line = "«" + preset.name + "»: " + passed + " из " + to.length + ", " + took + " мс (" + each + ")";
+        handler.post(() -> note(line));
+        return new ByeDpiPlan.Score(preset, passed, to.length, took);
     }
 
     private void tested(ByeDpiPlan.Score won, String forKind, boolean byHand, String trouble) {
@@ -648,7 +699,7 @@ public final class ByeDpiService extends VpnService {
     /** The log: states, preset names and timings. No addresses, no requests, nothing of the user's. */
     private void note(String line) {
         events.add(new SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT).format(new Date()) + "  " + line);
-        while (events.size() > 150) events.removeFirst();
+        while (events.size() > 400) events.removeFirst();
         try {
             write(new File(ByeDpi.folder(this), "log.txt"), String.join("\n", events) + "\n");
         } catch (IOException full) {

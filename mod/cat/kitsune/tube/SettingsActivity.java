@@ -1285,14 +1285,18 @@ public final class SettingsActivity extends Activity {
             byeDpiChanged();
         }));
 
-        section("Лог");
-        group(row("info", "Показать лог", "Состояния, стратегии и время ответа, без адресов и личных данных", null,
+        section("Отчёт");
+        group(row("info", "Показать отчёт", "Телефон, сеть и лог проверок, без адресов сайтов и личных данных", null,
                 () -> {
-                    String log = "KitsuTube " + VERSION + " · Android " + android.os.Build.VERSION.RELEASE
-                            + "\n" + ByeDpi.log(this);
-                    new Sheet(this).setTitle("Лог ByeDPI").setMessage(log)
-                            .setPositiveButton("Скопировать", (d, w) -> copy(log))
-                            .setNegativeButton("Закрыть", null).show();
+                    // the service adds how things stand right now
+                    if (ByeDpi.running(this)) ByeDpi.send(this, ByeDpiService.REPORT);
+                    column.postDelayed(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        String report = ByeDpi.report(this);
+                        new Sheet(this).setTitle("Отчёт ByeDPI").setMessage(report)
+                                .setPositiveButton("Скопировать", (d, w) -> copy(report))
+                                .setNegativeButton("Закрыть", null).show();
+                    }, 500);
                 }));
         note("ByeDPI меняет то, как уходят первые пакеты, чтобы фильтр провайдера не узнал сайт. Трафик идёт "
                 + "только к YouTube и Google, чужих серверов нет. Это помогает не везде: при блокировке по "

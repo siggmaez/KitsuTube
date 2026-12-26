@@ -10,10 +10,14 @@ import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.telephony.TelephonyManager;
 import android.util.Log;
 
 import java.io.File;
@@ -132,6 +136,53 @@ final class ByeDpi {
         } catch (IOException none) {
             return "";
         }
+    }
+
+    /** Everything needed to see why it does or does not work, to be copied and sent. */
+    static String report(Context c) {
+        Properties status = status(c);
+        StringBuilder out = new StringBuilder("Отчёт ByeDPI · KitsuTube ").append(Updates.VERSION)
+                .append("\nТелефон: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(", Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT)
+                .append("), ").append(String.join("/", Build.SUPPORTED_ABIS))
+                .append("\nБиблиотеки: ").append(supported(c) ? "есть" : "НЕТ")
+                .append(", разрешение VPN: ");
+        // only asked while no other VPN runs: asking takes its place
+        if (up(c) || !otherVpn(c)) out.append(VpnService.prepare(c) == null ? "дано" : "не дано");
+        else out.append("не проверялось, работает другой VPN");
+        out.append("\nВключён: ").append(on(c) ? "да" : "нет").append(", автозапуск: ")
+                .append(autostart(c) ? "да" : "нет").append(", режим: ").append(manual(c) ? "вручную, "
+                + (preset(c).equals("custom") ? "свои параметры" : ByeDpiPlan.preset(preset(c)).name) : "авто")
+                .append("\nСостояние: ").append(status.getProperty("state", "off"))
+                .append(", стратегия: ").append(status.getProperty("preset", "-"))
+                .append(", служба: ").append(running(c) ? "жива" : "нет")
+                .append("\n").append(status.getProperty("detail", ""))
+                .append("\nНайдено: Wi-Fi «").append(status.getProperty("wifi", ""))
+                .append("», мобильная «").append(status.getProperty("mobile", "")).append('»');
+        TelephonyManager phone = c.getSystemService(TelephonyManager.class);
+        if (phone != null) {
+            out.append("\nSIM: ").append(phone.getSimCountryIso()).append(", сеть: ")
+                    .append(phone.getNetworkCountryIso()).append(' ').append(phone.getNetworkOperatorName());
+        }
+        ConnectivityManager net = c.getSystemService(ConnectivityManager.class);
+        out.append("\nПодключение:");
+        for (Network one : net.getAllNetworks()) {
+            NetworkCapabilities what = net.getNetworkCapabilities(one);
+            if (what == null) continue;
+            if (what.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                out.append(" [VPN]");
+                continue;
+            }
+            out.append(what.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? " [Wi-Fi"
+                    : what.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? " [мобильная" : " [другая");
+            LinkProperties links = net.getLinkProperties(one);
+            if (links != null && links.isPrivateDnsActive()) out.append(", частный DNS");
+            out.append(what.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "]" : ", без интернета]");
+        }
+        PowerManager power = c.getSystemService(PowerManager.class);
+        out.append("\nЭкономия батареи: ").append(power != null && power.isPowerSaveMode() ? "да" : "нет");
+        String log = log(c);
+        return out.append("\n\nЛог\n").append(log.isEmpty() ? "пока пусто" : log).toString();
     }
 
     /** Start and pause with the app's own screens. */

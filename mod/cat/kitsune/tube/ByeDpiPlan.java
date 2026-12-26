@@ -60,6 +60,22 @@ final class ByeDpiPlan {
         return PRESETS[0];
     }
 
+    /** A host's name as the log has it. */
+    static String brief(Target target) {
+        String[] parts = target.host.split("\\.");
+        return parts[parts.length - 2];
+    }
+
+    private static String cut(long got, Target target) {
+        return "обрыв после " + got / 1024 + " КБ из " + target.atLeast / 1024;
+    }
+
+    /** A line of ByeDPI's own output with whatever could be an address taken out. */
+    static String masked(String line) {
+        return line.replaceAll("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b", "x.x.x.x")
+                .replaceAll("(?i)[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}", "x::x");
+    }
+
     // ------------------------------------------------------- the command line
 
     /** Options that would change where the proxy listens, or make it write files. */
@@ -264,6 +280,14 @@ final class ByeDpiPlan {
      * certificate that is its own.
      */
     static boolean probe(int proxy, InetAddress to, Target target, int timeout) {
+        return why(proxy, to, target, timeout) == null;
+    }
+
+    /** The same, saying where it stopped, for the report; null when the host answered. */
+    static String why(int proxy, InetAddress to, Target target, int timeout) {
+        String stage = "соединение";
+        long began = System.currentTimeMillis();
+        long got = 0;
         final Socket[] held = {null};
         java.util.Timer deadline = new java.util.Timer(true);
         try {
@@ -284,22 +308,27 @@ final class ByeDpiPlan {
                 SSLParameters parameters = tls.getSSLParameters();
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");
                 tls.setSSLParameters(parameters);
+                stage = "TLS-рукопожатие";
+                tls.startHandshake();
+                stage = "ответ";
                 tls.getOutputStream().write(("GET " + target.path + " HTTP/1.1\r\nHost: " + target.host
                         + "\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")
                         .getBytes(StandardCharsets.US_ASCII));
                 InputStream in = tls.getInputStream();
                 byte[] buffer = new byte[16384];
-                long got = 0;
                 String start = "";
                 for (int n; (n = in.read(buffer)) > 0; ) {
                     if (got == 0) start = new String(buffer, 0, Math.min(n, 5), StandardCharsets.US_ASCII);
                     got += n;
                     if (got >= Math.max(1, target.atLeast)) break;
                 }
-                return start.startsWith("HTTP") && got >= target.atLeast;
+                if (!start.startsWith("HTTP")) return got == 0 ? "пустой ответ" : "чужой ответ";
+                return got >= target.atLeast ? null : cut(got, target);
             }
         } catch (IOException | RuntimeException failed) {
-            return false;
+            boolean late = System.currentTimeMillis() - began >= timeout;
+            String how = late ? "таймаут" : failed.getClass().getSimpleName();
+            return got > 0 ? cut(got, target) + " (" + how + ")" : stage + ": " + how;
         } finally {
             deadline.cancel();
             if (held[0] != null) {

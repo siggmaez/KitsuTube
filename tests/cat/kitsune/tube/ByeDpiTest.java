@@ -39,6 +39,7 @@ public final class ByeDpiTest {
         networks();
         restarts();
         timeouts();
+        report();
         if (System.getProperty("byedpi") != null) real(System.getProperty("byedpi"));
         System.out.println("ByeDPI: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -141,6 +142,18 @@ public final class ByeDpiTest {
             proxy.destroy();
         }
         check("some preset opens every host", full > 0);
+    }
+
+    private static void report() throws Exception {
+        InetAddress here = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+        ByeDpiPlan.Target target = ByeDpiPlan.TARGETS[0];
+        check("short host name", ByeDpiPlan.brief(target).equals("youtube"));
+        try (ServerSocket silent = new ServerSocket(0, 4, here)) {
+            String why = ByeDpiPlan.why(silent.getLocalPort(), here, target, 400);
+            check("says where it stopped: " + why, why != null && why.startsWith("соединение: "));
+        }
+        String masked = ByeDpiPlan.masked("connect 203.0.113.7 and 2001:db8::1 failed");
+        check("no addresses in the log: " + masked, !masked.contains("203.0") && !masked.contains("db8"));
     }
 
     private static void timeouts() throws Exception {
