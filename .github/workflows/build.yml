@@ -60,6 +60,11 @@ jobs:
           test -n "$id" || { echo "no base-apk draft release with youtube-21.35.448.apk"; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/base.apk"
 
+      - name: ByeDPI with every preset, against the real hosts
+        run: |
+          chmod +x native/out/host/byedpi
+          java -Dbyedpi="$PWD/native/out/host/byedpi" -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
+
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -71,6 +76,16 @@ jobs:
         env:
           KITSUTUBE_NEED_NATIVE: "1"
         run: python build.py "$RUNNER_TEMP/base.apk" --keystore "$RUNNER_TEMP/release.keystore"
+
+      - name: ByeDPI is in the apk
+        run: |
+          apk=$(ls dist/*.apk)
+          test "$(unzip -l "$apk" | grep -cE "lib/(arm64-v8a|armeabi-v7a)/lib(byedpi|hev-socks5-tunnel).so")" = 4
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q "cat.kitsune.tube.ByeDpiService" "$RUNNER_TEMP/manifest.txt"
+          grep -q "android.permission.BIND_VPN_SERVICE" "$RUNNER_TEMP/manifest.txt"
+          grep "extractNativeLibs" "$RUNNER_TEMP/manifest.txt"
 
       - uses: actions/upload-artifact@v4
         with:

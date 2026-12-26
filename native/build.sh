@@ -42,6 +42,11 @@ text = text.replace(after, after + '            /* KitsuTube: no QUIC */\n'
 open(path, "w", encoding="utf-8").write(text)
 PY
 
+# the same source for this computer, for the tests (tests/cat/kitsune/tube/ByeDpiTest.java)
+mkdir -p "$out/host"
+(cd "$work/byedpi" && cc -D_DEFAULT_SOURCE -I. -std=c99 -O2 -w \
+    packets.c main.c conev.c proxy.c desync.c mpool.c extend.c -o "$out/host/byedpi")
+
 bin=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)
 for abi in $ABIS; do
     case $abi in

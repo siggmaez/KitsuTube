@@ -39,6 +39,7 @@ public final class ByeDpiTest {
         networks();
         restarts();
         timeouts();
+        if (System.getProperty("byedpi") != null) real(System.getProperty("byedpi"));
         System.out.println("ByeDPI: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -101,6 +102,45 @@ public final class ByeDpiTest {
         check("three restarts", restarts.allow(0) && restarts.allow(1) && restarts.allow(2));
         check("not a fourth", !restarts.allow(3));
         check("again after a while", restarts.allow(1500));
+    }
+
+    /**
+     * On CI: every preset against a ByeDPI built from the same source for the computer. Each must be
+     * accepted and listen; what gets through from the runner to the real hosts is printed, and at least
+     * one preset must open all of them.
+     */
+    private static void real(String program) throws Exception {
+        InetAddress here = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+        int full = 0;
+        for (ByeDpiPlan.Preset preset : ByeDpiPlan.PRESETS) {
+            int port;
+            try (ServerSocket free = new ServerSocket(0, 1, here)) {
+                port = free.getLocalPort();
+            }
+            Process proxy = new ProcessBuilder(ByeDpiPlan.command(program, port, null, preset.args))
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .start();
+            boolean listens = false;
+            for (int i = 0; i < 40 && !listens && proxy.isAlive(); i++) {
+                try (Socket one = new Socket(here, port)) {
+                    listens = true;
+                } catch (IOException notYet) {
+                    Thread.sleep(50);
+                }
+            }
+            check("ByeDPI accepts " + preset.id, listens);
+            int opened = 0;
+            StringBuilder line = new StringBuilder(preset.id + ":");
+            for (ByeDpiPlan.Target target : ByeDpiPlan.TARGETS) {
+                boolean ok = listens && ByeDpiPlan.probe(port, InetAddress.getByName(target.host), target, 8000);
+                if (ok) opened++;
+                line.append(' ').append(target.host).append(ok ? " ok" : " -");
+            }
+            System.out.println(line);
+            if (opened == ByeDpiPlan.TARGETS.length) full++;
+            proxy.destroy();
+        }
+        check("some preset opens every host", full > 0);
     }
 
     private static void timeouts() throws Exception {
