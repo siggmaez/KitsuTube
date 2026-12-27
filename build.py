@@ -350,6 +350,7 @@ def layer(sdk, base_path):
     changed["classes%d.dex" % number] = mod_dex(sdk)
     changed["assets/kitsutube/extractor.jar"] = extractor_jar(sdk)
     for name, source in (("assets/kitsutube/microg.apk", tool("microg.apk")),
+                         ("assets/kitsutube/ai_settings.json", os.path.join(ROOT, "assistant", "settings.json")),
                          ("res/kitsutube/foreground.png", os.path.join(ROOT, "art", "foreground.png")),
                          ("res/kitsutube/background.png", os.path.join(ROOT, "art", "background.png")),
                                                   ("assets/kitsutube/badge_helper.png", os.path.join(ROOT, "art", "badge_helper.png")),
