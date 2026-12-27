@@ -163,6 +163,7 @@ public final class SettingsActivity extends Activity {
             group(row("motion", "Применить к YouTube", "Приложение перезапустится", null, this::restart));
         }
         scroll = new ScrollView(this);
+        scroll.setFillViewport(where == AI); // the chat's field stands at the foot of the screen
         scroll.addView(column);
         scroll.setBackground(ios() ? new android.graphics.drawable.ColorDrawable(Style.iosPage(this))
                 : new Style.Page(this, Style.get(this)));
@@ -250,9 +251,12 @@ public final class SettingsActivity extends Activity {
             section("Аккаунт");
             group(go("group", "Telegram", telegram(), ACCOUNT));
         }
-        section("Основные настройки");
-        tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
-                tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
+        // as a phone's settings, the list below is enough: no second way in above it
+        if (!ios()) {
+            section("Основные настройки");
+            tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
+                    tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
+        }
         group(chess());
         java.util.List<Plugins.Shared> extra = Plugins.menuItems();
         if (!extra.isEmpty()) {
@@ -1105,7 +1109,12 @@ public final class SettingsActivity extends Activity {
         field.setHintTextColor(Style.ink(this) & 0x00FFFFFF | 0x80000000);
         field.setTextSize(22);
         field.setSingleLine(true);
-        column.addView(field, gap(-1, -2, 4));
+        if (ios()) {
+            field.setPadding(px(16), px(14), px(16), px(14));
+            group(field);
+        } else {
+            column.addView(field, gap(-1, -2, 4));
+        }
         Typing.attach(getWindow().getDecorView());
         group(toggle("tune", "Анимация", "В поиске, комментариях и других полях", Typing.on(this), on -> {
             Style.prefs(this).edit().putBoolean("typing", on).apply();
@@ -1161,6 +1170,15 @@ public final class SettingsActivity extends Activity {
             at.setText(next + unit);
             Style.prefs(this).edit().putInt(key, next).apply();
         });
+        if (ios()) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(px(10), px(12), px(10), px(8));
+            card.addView(at);
+            card.addView(bar, gap(-1, -2, 4));
+            group(card);
+            return;
+        }
         column.addView(at, gap(-1, -2, 4));
         column.addView(bar, gap(-1, -2, 4));
     }
@@ -1917,21 +1935,24 @@ public final class SettingsActivity extends Activity {
             group(row("back", Ai.t("Вернуть как было", "Undo"), null, null, this::aiUndo));
         }
 
-        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(this);
-        for (String words : new String[] {Ai.t("Убери шортсы", "Remove Shorts"), Ai.t("Включи снег", "Turn on snow"),
-                Ai.t("Сделай тёмную тему", "Make the theme dark"), Ai.t("Что ты умеешь?", "What can you do?")}) {
-            TextView chip = text(words, 14, false, Style.ink(this));
-            chip.setPadding(px(16), px(10), px(16), px(10));
-            chip.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x33000000, 20));
-            chip.setOnClickListener(v -> aiSend(words));
-            LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
-            space.rightMargin = px(8);
-            chips.addView(chip, space);
+        column.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        String[] hints = {Ai.t("Убери шортсы", "Remove Shorts"), Ai.t("Включи снег", "Turn on snow"),
+                Ai.t("Сделай тёмную тему", "Make the theme dark"), Ai.t("Что ты умеешь?", "What can you do?")};
+        for (int pair = 0; pair < hints.length; pair += 2) {
+            LinearLayout chips = new LinearLayout(this);
+            for (int i = pair; i < pair + 2; i++) {
+                String words = hints[i];
+                TextView chip = text(words, 14, false, Style.ink(this));
+                chip.setGravity(Gravity.CENTER);
+                chip.setPadding(px(10), px(10), px(10), px(10));
+                chip.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x2A000000, 20));
+                chip.setOnClickListener(v -> aiSend(words));
+                LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (i > pair) space.leftMargin = px(8);
+                chips.addView(chip, space);
+            }
+            column.addView(chips, gap(-1, -2, pair == 0 ? 16 : 8));
         }
-        strip.addView(chips);
-        column.addView(strip, gap(-1, -2, 16));
         column.addView(aiInput(), gap(-1, -2, 8));
 
         TextView other = text(Ai.t("Дополнительно: адрес сервера", "Advanced: server address"), 12, false,
@@ -1952,6 +1973,8 @@ public final class SettingsActivity extends Activity {
         box.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(Ai.MAX_TEXT)});
         box.setTextColor(Style.ink(this));
         box.setHintTextColor(Style.ink(this) & 0x00FFFFFF | 0x80000000);
+        box.setBackground(rounded(ios() ? Style.iosCard(this) : Style.ink(this) & 0x00FFFFFF | 0x14000000, 26));
+        box.setPadding(px(18), px(13), px(18), px(13));
         box.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -1961,9 +1984,10 @@ public final class SettingsActivity extends Activity {
         });
         line.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
         ImageView send = new ImageView(this);
-        send.setImageDrawable(new Glyph("play", Style.ink(this)));
-        send.setPadding(px(12), px(12), px(12), px(12));
-        send.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x55000000, 26));
+        send.setImageDrawable(new Glyph("back", Style.onAccent(this)));
+        send.setRotation(90); // the arrow back, turned to point up
+        send.setPadding(px(13), px(13), px(13), px(13));
+        send.setBackground(rounded(Style.accent(this) | 0xFF000000, 26));
         send.setContentDescription(Ai.t("Отправить", "Send"));
         send.setEnabled(!Ai.busy);
         send.setAlpha(Ai.busy ? 0.35f : 1f);
@@ -2072,7 +2096,7 @@ public final class SettingsActivity extends Activity {
         TextView view = text(words, 15, false, Style.ink(this));
         view.setPadding(px(16), px(11), px(16), px(11));
         view.setBackground(rounded(mine ? Style.accent(this) & 0x00FFFFFF | 0x55000000
-                : Style.ink(this) & 0x00FFFFFF | 0x18000000, 20));
+                : ios() ? Style.iosCard(this) : Style.ink(this) & 0x00FFFFFF | 0x18000000, 20));
         view.setMaxWidth(Math.round(getResources().getDisplayMetrics().widthPixels * .8f));
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, -2);
         place.gravity = mine ? Gravity.END : Gravity.START;
@@ -2379,6 +2403,7 @@ public final class SettingsActivity extends Activity {
         tick.setMinimumWidth(px(26));
         tick.setMinimumHeight(px(26));
         View row = row(on ? "check" : icon, name, note, tick, tap);
+        if (ios()) ((LinearLayout) row).removeViewAt(0);
         row.setSelected(on);
         return row;
     }
@@ -2491,7 +2516,9 @@ public final class SettingsActivity extends Activity {
                 View line = new View(this);
                 line.setBackgroundColor(Style.night(this) ? 0x66545458 : 0x223C3C43);
                 FrameLayout.LayoutParams from = new FrameLayout.LayoutParams(-1, Math.max(1, px(0.5f)));
-                from.leftMargin = px(58);
+                boolean badge = rows[i] instanceof LinearLayout
+                        && ((LinearLayout) rows[i]).getChildAt(0) instanceof ImageView;
+                from.leftMargin = px(badge ? 58 : 14);
                 between.addView(line, from);
                 column.addView(between, gap(-1, -2, 0));
             }

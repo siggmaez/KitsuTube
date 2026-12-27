@@ -89,6 +89,15 @@ final class Glass extends Drawable {
     private boolean broken;
     private boolean drawing;
 
+    /** Where the pane is to end, or 0 for the bar's own height. */
+    private float floor;
+
+    void floor(float value) {
+        if (value == floor) return;
+        floor = value;
+        owner.invalidate();
+    }
+
     Glass(ViewGroup owner, android.content.Context tone) {
         this.owner = owner;
         this.tone = tone;
@@ -104,6 +113,7 @@ final class Glass extends Drawable {
         float unit = owner.getResources().getDisplayMetrics().density;
         panel.set(getBounds());
         panel.inset(8 * unit, unit);
+        if (floor > panel.top) panel.bottom = Math.min(panel.bottom, floor);
         float radius = panel.height() / 2f;
         boolean night = Style.night(tone);
         paint.setStyle(Paint.Style.FILL);

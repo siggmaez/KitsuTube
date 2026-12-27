@@ -84,7 +84,36 @@ final class Chrome {
         added(root, bar);
         tabs(bar, style);
         if (Style.fontChoice(c) != 0 || style == Style.TERMINAL) letters(bar, c);
+        shorten(bar);
+        if (style == Style.GLASS && container.getBackground() instanceof Glass) settle(container, bar);
         underlap(root, container.getHeight(), style == Style.GLASS && Glass.supported());
+    }
+
+    /** "Создание видео" does not fit under its tab and is cut off mid-word. */
+    private static void shorten(View view) {
+        if (view instanceof TextView) {
+            TextView label = (TextView) view;
+            if ("Создание видео".contentEquals(label.getText())) label.setText("Создать");
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) shorten(group.getChildAt(i));
+        }
+    }
+
+    /** The glass ends a little under the captions, not under the phone's gesture line. */
+    private static void settle(ViewGroup container, ViewGroup bar) {
+        ViewGroup tab = first(bar);
+        TextView words = tab == null ? null : caption(tab);
+        if (words == null || words.getHeight() == 0) return;
+        float low = below(words, container);
+        ((Glass) container.getBackground()).floor(low + 8 * container.getResources().getDisplayMetrics().density);
+    }
+
+    /** Where a view ends, counted from the top of one that holds it. */
+    private static float below(View view, View holder) {
+        float low = view.getHeight();
+        for (View v = view; v != holder && v.getParent() instanceof View; v = (View) v.getParent()) low += v.getTop();
+        return low;
     }
 
     /**
@@ -283,7 +312,7 @@ final class Chrome {
         boolean hide = name != null
                 && (name.equals("Shorts") && own.getBoolean("hide_shorts", false)
                 || (name.equals("Subscriptions") || name.equals("Подписки")) && own.getBoolean("hide_subs", false)
-                || (name.equals("Create") || name.equals("Создать")) && own.getBoolean("hide_create", false)
+                || (name.equals("Create") || name.equals("Создать") || name.equals("Создание видео")) && own.getBoolean("hide_create", false)
                 || (name.equals("You") || name.equals("Вы")) && own.getBoolean("hide_you", false));
         if (hide) {
             gone.put(tab, true);
@@ -341,7 +370,9 @@ final class Chrome {
             cx += v.getLeft();
             cy += v.getTop();
         }
-        mark.place(style, cx, cy, selected(tab));
+        TextView words = caption(tab);
+        float low = words == null || words.getHeight() == 0 ? 0 : below(words, tab);
+        mark.place(style, cx, cy, low, selected(tab));
     }
 
     /** What sits behind a tab's icon. */
@@ -350,7 +381,7 @@ final class Chrome {
         private final RectF box = new RectF();
         private final View owner;
         private final float unit;
-        private float cx, cy, amount;
+        private float cx, cy, low, amount;
         private int style;
         private Context tone;
         private boolean on;
@@ -361,8 +392,9 @@ final class Chrome {
             this.unit = owner.getResources().getDisplayMetrics().density;
         }
 
-        void place(int newStyle, float x, float y, boolean selected) {
-            if (x != cx || y != cy || newStyle != style || tone != toned) {
+        void place(int newStyle, float x, float y, float under, boolean selected) {
+            if (x != cx || y != cy || under != low || newStyle != style || tone != toned) {
+                low = under;
                 tone = toned;
                 cx = x;
                 cy = y;
@@ -382,35 +414,83 @@ final class Chrome {
             motion.start();
         }
 
+        /** Every style marks the open tab in a shape of its own. */
         @Override
         public void draw(Canvas canvas) {
             Context context = toned;
             float grow = Math.max(0f, amount);
-            if (style == Style.NEUMO) {
-                box.set(cx - 22 * unit, cy - 15 * unit, cx + 22 * unit, cy + 15 * unit);
-                Style.neumorph(canvas, paint, box, 15 * unit, Style.page(context, style),
-                        Style.night(context), on, unit);
-                return;
-            }
             if (grow <= 0f || !Style.prefs(context).getBoolean("pill", true)) return;
-            float half = 32 * unit * grow, tall = 15 * unit;
-            box.set(cx - half, cy - tall, cx + half, cy + tall);
+            boolean night = Style.night(context);
+            paint.reset();
+            paint.setAntiAlias(true);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(style == Style.GLASS
-                    ? (Style.night(context) ? 0x40FFFFFF : 0x1F000000) : Style.container(context));
-            if (style == Style.TERMINAL) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.5f * unit);
-                paint.setColor(Style.accent(context));
-                canvas.drawRect(box, paint);
-            } else if (style == Style.DOTS) {
-                paint.setColor(Style.accent(context));
-                canvas.drawCircle(cx, cy - tall - 2 * unit, 2.5f * unit * grow, paint);
-            } else if (style == Style.ACRYLIC) {
-                canvas.drawRoundRect(box, 6 * unit, 6 * unit, paint);
-            } else {
-                canvas.drawRoundRect(box, tall, tall, paint);
+            switch (style) {
+                case Style.GLASS: glass(canvas, night, grow); break;
+                case Style.NEUMO:
+                    // a soft dimple, round
+                    around(16 * grow, 16 * grow);
+                    Style.neumorph(canvas, paint, box, box.width() / 2, Style.page(context, style), night, true, unit);
+                    break;
+                case Style.ACRYLIC:
+                    // a frosted square with a thin lit edge
+                    around(22 * grow, 15 * grow);
+                    paint.setColor(Style.container(context));
+                    canvas.drawRoundRect(box, 7 * unit, 7 * unit, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(unit);
+                    paint.setColor(night ? 0x55FFFFFF : 0x33000000);
+                    canvas.drawRoundRect(box, 7 * unit, 7 * unit, paint);
+                    break;
+                case Style.TERMINAL:
+                    // [ brackets ], as a shell marks a choice
+                    around(20 * grow, 14);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2 * unit);
+                    paint.setColor(Style.accent(context));
+                    float foot = 5 * unit;
+                    canvas.drawLines(new float[] {
+                            box.left, box.top, box.left, box.bottom, box.left, box.top, box.left + foot, box.top,
+                            box.left, box.bottom, box.left + foot, box.bottom,
+                            box.right, box.top, box.right, box.bottom, box.right, box.top, box.right - foot, box.top,
+                            box.right, box.bottom, box.right - foot, box.bottom}, paint);
+                    break;
+                case Style.DOTS:
+                    // a ring of dots that opens out
+                    paint.setColor(Style.accent(context));
+                    for (int i = 0; i < 12; i++) {
+                        double turn = Math.PI * 2 * i / 12 + (1 - grow);
+                        canvas.drawCircle(cx + (float) Math.cos(turn) * 17 * unit * grow,
+                                cy + (float) Math.sin(turn) * 17 * unit * grow, 1.6f * unit, paint);
+                    }
+                    break;
+                default:
+                    // Material 3's pill behind the icon
+                    around(28 * grow, 14);
+                    paint.setColor(Style.container(context));
+                    canvas.drawRoundRect(box, box.height() / 2, box.height() / 2, paint);
             }
+        }
+
+        private void around(float halfWidth, float halfHeight) {
+            box.set(cx - halfWidth * unit, cy - halfHeight * unit, cx + halfWidth * unit, cy + halfHeight * unit);
+        }
+
+        /** A drop of glass around the icon and its caption together. */
+        private void glass(Canvas canvas, boolean night, float grow) {
+            float half = Math.min(getBounds().width() / 2f - 2 * unit, 40 * unit) * grow;
+            float top = cy - 17 * unit;
+            float bottom = Math.min(getBounds().height(), low > 0 ? low + 4 * unit : cy + 17 * unit);
+            box.set(cx - half, top, cx + half, bottom);
+            float round = box.height() / 2;
+            paint.setColor(night ? 0x2EFFFFFF : 0x14000000);
+            canvas.drawRoundRect(box, round, round, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(unit);
+            paint.setShader(new android.graphics.LinearGradient(0, top, 0, bottom,
+                    night ? 0x66FFFFFF : 0xCCFFFFFF, night ? 0x14FFFFFF : 0x22000000,
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(box, round, round, paint);
+            paint.setShader(null);
         }
 
         @Override public void setAlpha(int alpha) {}
