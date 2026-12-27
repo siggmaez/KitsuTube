@@ -92,6 +92,8 @@ jobs:
           grep "extractNativeLibs" "$RUNNER_TEMP/manifest.txt"
           grep -q "cat.kitsune.tube.PluginActivity" "$RUNNER_TEMP/manifest.txt"
           grep -q 'pathPattern.*kplugin' "$RUNNER_TEMP/manifest.txt"
+          grep -q "cat.kitsune.tube.StyleActivity" "$RUNNER_TEMP/manifest.txt"
+          grep -q 'pathPattern.*kstyle' "$RUNNER_TEMP/manifest.txt"
           grep -B2 -A14 "PluginActivity" "$RUNNER_TEMP/manifest.txt"
           unzip -l "$apk" | grep -q "assets/kitsutube/ai_settings.json"
 

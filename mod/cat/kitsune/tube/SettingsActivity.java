@@ -54,6 +54,7 @@ public final class SettingsActivity extends Activity {
         show(false);
         // a file sent here from another app (see PluginActivity): asked about like a picked one
         if (saved == null && where == PLUGINS && getIntent().getData() != null) picked(getIntent().getData());
+        if (saved == null && where == DESIGN && getIntent().getData() != null) offered(getIntent().getData());
         if (saved == null && getIntent().getBooleanExtra("allow_byedpi", false)) {
             Intent allow = android.net.VpnService.prepare(this);
             if (allow != null) startActivityForResult(allow, ALLOW_VPN);
@@ -70,6 +71,37 @@ public final class SettingsActivity extends Activity {
     static Intent installPlugin(Context c, Uri file) {
         return new Intent(c, SettingsActivity.class).putExtra("page", PLUGINS).setData(file)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    /** The design page with a style file to be asked about. */
+    static Intent installStyle(Context c, Uri file) {
+        return installPlugin(c, file).putExtra("page", DESIGN);
+    }
+
+    private void offered(android.net.Uri from) {
+        CustomStyle style;
+        try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
+            byte[] bytes = new byte[(64 << 10) + 1];
+            int length = 0;
+            for (int n; in != null && length < bytes.length
+                    && (n = in.read(bytes, length, bytes.length - length)) > 0; ) {
+                length += n;
+            }
+            if (length > 64 << 10) throw new IllegalArgumentException("Файл слишком большой для стиля");
+            style = CustomStyle.parse(new String(bytes, 0, length, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException wrong) {
+            Toast.makeText(this, wrong.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            Toast.makeText(this, "Не получилось открыть этот файл", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Sheet(this)
+                .setTitle("Добавить стиль «" + style.name + "»?")
+                .setMessage("На основе " + Style.NAMES[style.base] + ". Стиль меняет только цвета и формы.")
+                .setPositiveButton("Добавить", (d, w) -> imported(PICK_STYLE, from))
+                .setNegativeButton("Отмена", null)
+                .show();
     }
 
     @Override

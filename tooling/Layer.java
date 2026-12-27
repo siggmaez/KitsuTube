@@ -269,6 +269,7 @@ public final class Layer {
         text(shared.newElement("data"), "mimeType", MIME_TYPE, "text/plain");
 
         plugins(app);
+        styles(app);
 
         ResXmlElement service = app.newElement("service");
         text(service, "name", NAME, "cat.kitsune.tube.DownloadService");
@@ -318,6 +319,33 @@ public final class Layer {
         String dot = ".*\\.";
         for (int dots = 1; dots <= 4; dots++) {
             text(named.newElement("data"), "pathPattern", PATH_PATTERN, dot.repeat(dots) + "kplugin");
+        }
+    }
+
+    /** The same for a style file, .kstyle: JSON inside, called a binary file or JSON by other apps. */
+    private static void styles(ResXmlElement app) {
+        ResXmlElement take = activity(app, "cat.kitsune.tube.StyleActivity", 0x01030010);
+        text(take, "label", LABEL, "Добавить стиль в KitsuTube");
+        value(take, "exported", EXPORTED, ValueType.BOOLEAN, -1);
+        for (String action : new String[] {"android.intent.action.VIEW", "android.intent.action.SEND"}) {
+            ResXmlElement filter = take.newElement("intent-filter");
+            text(filter.newElement("action"), "name", NAME, action);
+            text(filter.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
+            for (String type : new String[] {"application/octet-stream", "application/json",
+                    "application/x-kstyle"}) {
+                text(filter.newElement("data"), "mimeType", MIME_TYPE, type);
+            }
+        }
+        ResXmlElement named = take.newElement("intent-filter");
+        text(named.newElement("action"), "name", NAME, "android.intent.action.VIEW");
+        text(named.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
+        ResXmlElement data = named.newElement("data");
+        text(data, "scheme", SCHEME, "content");
+        text(data, "host", HOST, "*");
+        text(data, "mimeType", MIME_TYPE, "*/*");
+        String dot = ".*\\.";
+        for (int dots = 1; dots <= 4; dots++) {
+            text(named.newElement("data"), "pathPattern", PATH_PATTERN, dot.repeat(dots) + "kstyle");
         }
     }
 
