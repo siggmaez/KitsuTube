@@ -2276,6 +2276,13 @@ public final class SettingsActivity extends Activity {
             flip.to(state[0]);
         });
         control.setOnClickListener(v -> row.performClick());
+        // the knob answers the finger, on the switch and anywhere on its row
+        View.OnTouchListener finger = (v, event) -> {
+            control.hold(event);
+            return false;
+        };
+        control.setOnTouchListener(finger);
+        row.setOnTouchListener(finger);
         return row;
     }
 
