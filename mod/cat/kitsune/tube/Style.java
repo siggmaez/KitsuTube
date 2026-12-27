@@ -99,6 +99,19 @@ final class Style {
         return c.getColor(night ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_50);
     }
 
+    /** The grey page of Liquid Glass's settings, unless a background was chosen. */
+    static int iosPage(Context c) {
+        boolean night = night(c);
+        int[] pages = night ? DARK_PAGES : LIGHT_PAGES;
+        if (night && amoled(c)) return 0xFF000000;
+        int chosen = pages[pick(c, night ? "page_dark" : "page_light", pages.length)];
+        return chosen != 0 ? chosen : night ? 0xFF000000 : 0xFFF2F2F7;
+    }
+
+    static int iosCard(Context c) {
+        return night(c) ? 0xFF1C1C1E : 0xFFFFFFFF;
+    }
+
     static int ink(Context c) {
         if (get(c) == TERMINAL) return night(c) ? 0xFFD6F5D6 : 0xFF10240F;
         return c.getColor(night(c) ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900);

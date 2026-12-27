@@ -164,11 +164,12 @@ public final class SettingsActivity extends Activity {
         }
         scroll = new ScrollView(this);
         scroll.addView(column);
-        scroll.setBackground(new Style.Page(this, Style.get(this)));
+        scroll.setBackground(ios() ? new android.graphics.drawable.ColorDrawable(Style.iosPage(this))
+                : new Style.Page(this, Style.get(this)));
         // a chat is read from its end
         if (where == AI && !Ai.chat.isEmpty()) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         else scroll.post(() -> scroll.scrollTo(0, at));
-        int page = Style.page(this, Style.get(this));
+        int page = ios() ? Style.iosPage(this) : Style.page(this, Style.get(this));
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
         getWindow().getDecorView().setSystemUiVisibility(Style.night(this) ? 0
@@ -241,9 +242,14 @@ public final class SettingsActivity extends Activity {
 
     private void home() {
         hero("KitsuTube", "YouTube 21.35.448 · версия " + VERSION);
-        kitsuAi();
-        section("Аккаунт");
-        group(go("group", "Telegram", telegram(), ACCOUNT));
+        if (ios()) {
+            group(profile());
+            kitsuAi();
+        } else {
+            kitsuAi();
+            section("Аккаунт");
+            group(go("group", "Telegram", telegram(), ACCOUNT));
+        }
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
@@ -1892,7 +1898,7 @@ public final class SettingsActivity extends Activity {
                 () -> open(AI));
         button.setMinimumHeight(px(84));
         group(button);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080),
+        if (!ios()) button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080),
                 rounded(Style.accent(this) & 0x00FFFFFF | 0x40000000, 28), null));
     }
 
@@ -2189,7 +2195,52 @@ public final class SettingsActivity extends Activity {
         return stage;
     }
 
+    /** Liquid Glass lays its settings out the way a phone's own settings are: see the rows below. */
+    private boolean ios() {
+        return Style.get(this) == Style.GLASS;
+    }
+
+    private View profile() {
+        LinearLayout card = (LinearLayout) go("group", "Telegram", telegram(), ACCOUNT);
+        card.setMinimumHeight(px(84));
+        ImageView face = (ImageView) card.getChildAt(0);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(0xFF8E8E93);
+        face.setBackground(round);
+        face.setPadding(px(13), px(13), px(13), px(13));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(58), px(58));
+        at.rightMargin = px(14);
+        face.setLayoutParams(at);
+        return card;
+    }
+
+    /** Each icon's square has a colour of its own. */
+    private static int tint(String icon) {
+        switch (icon) {
+            case "download": case "link": case "group": return 0xFF007AFF;
+            case "check": case "lock": return 0xFF34C759;
+            case "star": case "colors": return 0xFFFF9500;
+            case "play": return 0xFFFF3B30;
+            case "palette": return 0xFFFF2D55;
+            case "contrast": case "motion": return 0xFF5856D6;
+            case "style": return 0xFFAF52DE;
+            case "folder": return 0xFF30B0C7;
+            default: return 0xFF8E8E93;
+        }
+    }
+
     private void hero(String name, String note) {
+        if (ios()) {
+            TextView title = text(name, 34, true, Style.ink(this));
+            title.setPadding(px(8), px(8), 0, 0);
+            column.addView(title);
+            TextView small = text(note, 13, false, Style.ink(this));
+            small.setAlpha(0.5f);
+            small.setPadding(px(8), 0, 0, px(8));
+            column.addView(small);
+            return;
+        }
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(px(24), px(28), px(24), px(26));
@@ -2212,6 +2263,17 @@ public final class SettingsActivity extends Activity {
         arrow.setPadding(px(11), px(11), px(11), px(11));
         arrow.setContentDescription("Назад");
         arrow.setOnClickListener(v -> onBackPressed());
+        if (ios()) {
+            // the way back above, the page's name large under it
+            TextView way = text("‹ Назад", 17, false, Style.accent(this));
+            way.setPadding(px(8), px(8), px(16), px(8));
+            way.setOnClickListener(v -> onBackPressed());
+            column.addView(way, new LinearLayout.LayoutParams(-2, -2));
+            TextView title = text(name, 32, true, Style.ink(this));
+            title.setPadding(px(8), 0, 0, px(4));
+            column.addView(title);
+            return;
+        }
         bar.addView(arrow, new LinearLayout.LayoutParams(px(46), px(46)));
         TextView title = text(name, 24, true, Style.ink(this));
         title.setPadding(px(8), 0, 0, 0);
@@ -2220,7 +2282,8 @@ public final class SettingsActivity extends Activity {
     }
 
     private void section(String name) {
-        TextView view = text(name, 14, true, Style.accent(this));
+        TextView view = ios() ? text(name, 13, false, Style.ink(this)) : text(name, 14, true, Style.accent(this));
+        if (ios()) view.setAlpha(0.55f);
         view.setPadding(px(20), px(20), px(16), px(8));
         column.addView(view);
     }
@@ -2233,6 +2296,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private void tiles(View left, View right) {
+        if (ios()) {
+            group(left, right);
+            return;
+        }
         LinearLayout pair = new LinearLayout(this);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, px(132), 1f);
         LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, px(132), 1f);
@@ -2244,6 +2311,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private View tile(String icon, String name, String note, Runnable tap) {
+        if (ios()) return row(icon, name, note, null, tap);
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(px(18), px(14), px(16), px(14));
@@ -2328,6 +2396,11 @@ public final class SettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(px(16), px(14), px(18), px(14));
         row.setMinimumHeight(px(64));
+        boolean ios = ios();
+        if (ios) {
+            row.setPadding(px(14), px(8), px(14), px(8));
+            row.setMinimumHeight(px(52));
+        }
 
         ImageView badge = new ImageView(this);
         GradientDrawable round = new GradientDrawable();
@@ -2339,17 +2412,40 @@ public final class SettingsActivity extends Activity {
         badge.setPadding(px(9), px(9), px(9), px(9));
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(40), px(40));
         at.rightMargin = px(16);
+        if (ios) {
+            GradientDrawable square = new GradientDrawable();
+            square.setCornerRadius(px(7));
+            square.setColor(tint(icon));
+            badge.setBackground(square);
+            badge.setImageDrawable(new Glyph(icon, 0xFFFFFFFF));
+            badge.setPadding(px(5), px(5), px(5), px(5));
+            at = new LinearLayout.LayoutParams(px(30), px(30));
+            at.rightMargin = px(14);
+        }
         row.addView(badge, at);
 
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(text(name, 16, false, Style.ink(this)));
-        if (note != null) {
+        // a few words are a value and stand at the right; more are an explanation under the name
+        boolean value = ios && end == null && tap != null && note != null && note.length() <= 14;
+        if (note != null && !value) {
             TextView small = text(note, 13, false, Style.ink(this));
             small.setAlpha(0.7f);
             words.addView(small);
         }
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (value) {
+            TextView now = text(note, 15, false, Style.ink(this));
+            now.setAlpha(0.5f);
+            row.addView(now);
+        }
+        if (ios && end == null && tap != null) {
+            TextView arrow = text("›", 22, false, Style.ink(this));
+            arrow.setAlpha(0.3f);
+            arrow.setPadding(px(8), 0, 0, px(2));
+            row.addView(arrow);
+        }
         if (end != null) {
             LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(-2, -2);
             edge.leftMargin = px(12);
@@ -2384,6 +2480,23 @@ public final class SettingsActivity extends Activity {
 
     /** Rows of one card: round outside, small corners where they meet. */
     private void group(View... rows) {
+        if (ios()) {
+            for (int i = 0; i < rows.length; i++) {
+                dress(rows[i], i == 0 ? 24 : 6, i == rows.length - 1 ? 24 : 6);
+                column.addView(rows[i], gap(-1, -2, i == 0 ? 10 : 0));
+                if (i == rows.length - 1) break;
+                // a hairline between the rows of a card, starting where their names do
+                FrameLayout between = new FrameLayout(this);
+                between.setBackgroundColor(Style.iosCard(this));
+                View line = new View(this);
+                line.setBackgroundColor(Style.night(this) ? 0x66545458 : 0x223C3C43);
+                FrameLayout.LayoutParams from = new FrameLayout.LayoutParams(-1, Math.max(1, px(0.5f)));
+                from.leftMargin = px(58);
+                between.addView(line, from);
+                column.addView(between, gap(-1, -2, 0));
+            }
+            return;
+        }
         for (int i = 0; i < rows.length; i++) {
             dress(rows[i], i == 0 ? 24 : 6, i == rows.length - 1 ? 24 : 6);
             boolean apart = Style.get(this) == Style.NEUMO;
@@ -2399,6 +2512,15 @@ public final class SettingsActivity extends Activity {
 
     private void dress(View view, int top, int bottom) {
         int style = Style.get(this);
+        if (style == Style.GLASS) {
+            // one white card: round outside, straight where its rows meet
+            float upper = top >= 24 ? px(12) : 0, lower = bottom >= 24 ? px(12) : 0;
+            GradientDrawable card = new GradientDrawable();
+            card.setColor(Style.iosCard(this));
+            card.setCornerRadii(new float[] {upper, upper, upper, upper, lower, lower, lower, lower});
+            view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080), card, null));
+            return;
+        }
         if (style == Style.NEUMO) {
             // the soft shadow needs the software canvas and room around the plate
             view.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
