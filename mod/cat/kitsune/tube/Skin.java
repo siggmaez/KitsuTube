@@ -60,7 +60,7 @@ public final class Skin {
             family = familyOf(c);
             own = Letters.face(c);
             ownFile = own == null ? null : Letters.chosen(c);
-            Letters.start(c);
+            Letters.start(c, own != null ? own : family != null ? Typeface.create(family, Typeface.NORMAL) : null);
             theme(c);
             literals(c);
             File file = new File(c.getFilesDir(), "kitsutube-skin.arsc");

@@ -78,7 +78,7 @@ public final class Hook {
             "Lcom/google/android/libraries/multiplatform/elements/paintunit/PaintUnitLayer;";
 
     private static int layers, circles, quics;
-    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs;
+    private static int states, metadata, models, fonts, paints, layouts, texts, widths, resolvers, bound, systems, waves, styles, shapes, dialogs, borings;
 
     public static void main(String[] args) throws Exception {
         File out = new File(args[1]);
@@ -100,7 +100,7 @@ public final class Hook {
         }
         System.out.println("hooks: playback state " + states + ", metadata " + metadata + ", model " + models
                 + ", font " + fonts + ", colour " + paints + ", text " + layouts + "+" + texts + "+" + widths
-                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers + ", circle calls " + circles + ", quic " + quics);
+                + ", proxy flag " + resolvers + ", unbound " + bound + ", system proxy " + systems + ", wave " + waves + ", captions " + styles + ", avatar shapes " + shapes + ", dialogs " + dialogs + ", layer outlines " + layers + ", circle calls " + circles + ", quic " + quics + ", one-line layouts " + borings);
     }
 
     /** The Watch method that stands in for this call, or null. */
@@ -154,6 +154,19 @@ public final class Hook {
         return call.getDefiningClass().equals("Landroid/widget/TextView;") && call.getName().equals("setText")
                 && call.getParameterTypes().size() == 1
                 && call.getParameterTypes().get(0).toString().equals("Ljava/lang/CharSequence;");
+    }
+
+    /** BoringLayout.isBoring in one of the shapes Badges has a twin of. */
+    private static boolean boring(Instruction instruction) {
+        if (instruction.getOpcode() != Opcode.INVOKE_STATIC
+                && instruction.getOpcode() != Opcode.INVOKE_STATIC_RANGE) return false;
+        MethodReference call = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+        if (!call.getDefiningClass().equals("Landroid/text/BoringLayout;")
+                || !call.getName().equals("isBoring")) return false;
+        String takes = String.join("", call.getParameterTypes());
+        String two = "Ljava/lang/CharSequence;Landroid/text/TextPaint;", into = "Landroid/text/BoringLayout$Metrics;";
+        return takes.equals(two) || takes.equals(two + into)
+                || takes.equals(two + "Landroid/text/TextDirectionHeuristic;Z" + into);
     }
 
     /** Layout.getDesiredWidth / StaticLayout.getDesiredWidth: the width a text needs, which must include its badge. */
@@ -528,7 +541,7 @@ public final class Hook {
                 for (Instruction instruction : method.getImplementation().getInstructions()) {
                     if (standIn(instruction) != null || font(instruction) != null || paint(instruction) != null
                             || layout(instruction) || setText(instruction)
-                            || width(instruction) || dialog(instruction)
+                            || width(instruction) || boring(instruction) || dialog(instruction)
                             || round(instruction) != null) return true;
                 }
             }
@@ -564,6 +577,21 @@ public final class Hook {
                         MethodReference old = (MethodReference) ((ReferenceInstruction) instruction).getReference();
                         ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Badges;",
                                 "obtain", old.getParameterTypes(), old.getReturnType());
+                        if (instruction instanceof Instruction35c) {
+                            Instruction35c c = (Instruction35c) instruction;
+                            return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),
+                                    c.getRegisterC(), c.getRegisterD(), c.getRegisterE(), c.getRegisterF(),
+                                    c.getRegisterG(), ours);
+                        }
+                        Instruction3rc r = (Instruction3rc) instruction;
+                        return new ImmutableInstruction3rc(Opcode.INVOKE_STATIC_RANGE, r.getStartRegister(),
+                                r.getRegisterCount(), ours);
+                    }
+                    if (boring(instruction)) {
+                        borings++;
+                        MethodReference old = (MethodReference) ((ReferenceInstruction) instruction).getReference();
+                        ImmutableMethodReference ours = new ImmutableMethodReference("Lcat/kitsune/tube/Badges;",
+                                "isBoring", old.getParameterTypes(), old.getReturnType());
                         if (instruction instanceof Instruction35c) {
                             Instruction35c c = (Instruction35c) instruction;
                             return new ImmutableInstruction35c(Opcode.INVOKE_STATIC, c.getRegisterCount(),

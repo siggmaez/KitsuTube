@@ -12,7 +12,9 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
+import android.text.BoringLayout;
 import android.text.StaticLayout;
+import android.text.TextDirectionHeuristic;
 import android.text.TextPaint;
 import android.text.style.ReplacementSpan;
 
@@ -184,16 +186,33 @@ public final class Badges {
             end = text.length();
         }
         SpannableStringBuilder with = decorate(Watch.context, text, start, end);
-        CharSequence shown = Letters.emojify(with != null ? with : text);
+        CharSequence shown = Letters.dress(with != null ? with : text);
         if (shown == text) return StaticLayout.Builder.obtain(text, start, end, paint, width);
         return StaticLayout.Builder.obtain(shown, start, end + (shown.length() - text.length()), paint, width);
+    }
+
+    /*
+     * Stand-ins for BoringLayout.isBoring: a one-line text would be laid out past the call above, so
+     * while texts are being changed none is called boring.
+     */
+    public static BoringLayout.Metrics isBoring(CharSequence text, TextPaint paint) {
+        return Letters.dresses() ? null : BoringLayout.isBoring(text, paint);
+    }
+
+    public static BoringLayout.Metrics isBoring(CharSequence text, TextPaint paint, BoringLayout.Metrics into) {
+        return Letters.dresses() ? null : BoringLayout.isBoring(text, paint, into);
+    }
+
+    public static BoringLayout.Metrics isBoring(CharSequence text, TextPaint paint,
+            TextDirectionHeuristic direction, boolean spacing, BoringLayout.Metrics into) {
+        return Letters.dresses() ? null : BoringLayout.isBoring(text, paint, direction, spacing, into);
     }
 
     /** Stands in for Layout.getDesiredWidth: the width of a text counts its badge too. */
     public static float getDesiredWidth(CharSequence text, TextPaint paint) {
         text = Plugins.text(text);
         SpannableStringBuilder with = text == null ? null : decorate(Watch.context, text, 0, text.length());
-        return android.text.Layout.getDesiredWidth(Letters.emojify(with != null ? with : text), paint);
+        return android.text.Layout.getDesiredWidth(Letters.dress(with != null ? with : text), paint);
     }
 
     /** Stands in for StaticLayout.getDesiredWidth(text, start, end, paint). */
@@ -203,7 +222,7 @@ public final class Badges {
             end = text.length();
         }
         SpannableStringBuilder with = text == null ? null : decorate(Watch.context, text, start, end);
-        CharSequence shown = Letters.emojify(with != null ? with : text);
+        CharSequence shown = Letters.dress(with != null ? with : text);
         if (shown == text) return android.text.Layout.getDesiredWidth(text, start, end, paint);
         return android.text.Layout.getDesiredWidth(shown, start, end + (shown.length() - text.length()), paint);
     }
@@ -215,7 +234,7 @@ public final class Badges {
             SpannableStringBuilder with = decorate(view.getContext(), text, 0, text.length());
             if (with != null) text = with;
         }
-        view.setText(Letters.emojify(text));
+        view.setText(Letters.dress(text));
     }
 
     private static boolean isHandle(char c) {

@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
+import android.text.TextPaint;
+import android.text.style.MetricAffectingSpan;
 import android.text.style.TypefaceSpan;
 
 import java.io.File;
@@ -34,6 +36,8 @@ final class Letters {
     private static Typeface face, emoji;
     /** The emoji font the running app was started with; null leaves the phone's own. */
     private static Typeface running;
+    /** The text font the running app was started with; null leaves YouTube's own. */
+    private static Typeface words;
 
     static File[] list(Context c, String folder) {
         File[] files = new File(c.getFilesDir(), folder).listFiles();
@@ -110,13 +114,54 @@ final class Letters {
         return emoji;
     }
 
-    static void start(Context c) {
+    static void start(Context c, Typeface text) {
+        words = text;
         running = emoji(c);
     }
 
-    /** For YouTube's texts: see Badges. */
-    static CharSequence emojify(CharSequence text) {
+    /** Whether YouTube's texts are to be changed at all. */
+    static boolean dresses() {
+        return words != null || running != null;
+    }
+
+    /** For YouTube's texts, the feed's included: see Badges. */
+    static CharSequence dress(CharSequence text) {
+        if (words != null && text != null && text.length() > 0) {
+            SpannableStringBuilder with = new SpannableStringBuilder(text);
+            with.setSpan(new Face(words), 0, with.length(), Spannable.SPAN_INCLUSIVE_INCLUSIVE);
+            text = with;
+        }
+        // after the font, so that the emoji keep theirs
         return emojify(text, running);
+    }
+
+    /**
+     * The chosen font in place of whichever the text was to be drawn with. Set last, so it also
+     * outranks the fonts YouTube's own spans and paints ask for; their weight and slant stay.
+     */
+    private static final class Face extends MetricAffectingSpan {
+        private final Typeface family;
+
+        Face(Typeface family) {
+            this.family = family;
+        }
+
+        @Override
+        public void updateMeasureState(TextPaint paint) {
+            apply(paint);
+        }
+
+        @Override
+        public void updateDrawState(TextPaint paint) {
+            apply(paint);
+        }
+
+        private void apply(TextPaint paint) {
+            Typeface old = paint.getTypeface();
+            if (old == Typeface.MONOSPACE) return;
+            paint.setTypeface(Typeface.create(family, old == null ? 400 : old.getWeight(),
+                    old != null && old.isItalic()));
+        }
     }
 
     static CharSequence emojify(CharSequence text, Typeface font) {
