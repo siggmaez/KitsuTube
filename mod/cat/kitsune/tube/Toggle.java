@@ -86,7 +86,7 @@ final class Toggle extends View {
         long now = System.nanoTime();
         float dt = Math.min((now - frame) / 1e9f, 0.064f);
         frame = now;
-        boolean glass = style == Style.LIQUID;
+        boolean glass = style == Style.GLASS;
         float stiffness = glass ? 380 : 800, damping = glass ? 0.8f : 0.6f;
         boolean moving = slide.step(dt, stiffness, damping);
         // the drop stays glass for as long as it is held or still far from its place
@@ -101,14 +101,14 @@ final class Toggle extends View {
     @Override
     protected void onMeasure(int width, int height) {
         // the drop of glass is larger than its track: the view leaves it room
-        boolean glass = style == Style.LIQUID;
+        boolean glass = style == Style.GLASS;
         setMeasuredDimension(Math.round((glass ? 80 : 52) * unit), Math.round((glass ? 48 : 32) * unit));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         advance();
-        if (style == Style.LIQUID) drawGlass(canvas);
+        if (style == Style.GLASS) drawGlass(canvas);
         else if (style == Style.TERMINAL) drawSquare(canvas);
         else drawMaterial(canvas);
     }
