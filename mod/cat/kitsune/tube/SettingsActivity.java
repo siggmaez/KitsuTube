@@ -1907,7 +1907,7 @@ public final class SettingsActivity extends Activity {
         for (Ai.Turn turn : Ai.chat) bubble(turn.mine, turn.words);
         if (Ai.busy) aiThinking();
         if (!Ai.rows.isEmpty()) aiCard();
-        else if (Ai.applied && !Ai.history(this).isEmpty()) {
+        else if (!Ai.history(this).isEmpty()) {
             group(row("back", Ai.t("Вернуть как было", "Undo"), null, null, this::aiUndo));
         }
 
@@ -2121,7 +2121,6 @@ public final class SettingsActivity extends Activity {
             done.append("\n• ").append(Ai.t(one.setting.title, one.setting.titleEn)).append(": ").append(Ai.change(one));
         }
         Ai.say(false, done.toString());
-        Ai.applied = true;
         boolean restart = Ai.effects(this, ids);
         show(false);
         if (restart) aiRestart();
@@ -2137,7 +2136,6 @@ public final class SettingsActivity extends Activity {
         }
         java.util.List<String> ids = AiApply.undo((String) history.remove(history.size() - 1), Ai.store(this));
         Ai.remember(this, history);
-        Ai.applied = false;
         Ai.rows = new java.util.ArrayList<>();
         Ai.say(false, Ai.t("Вернул, как было.", "Put back as it was."));
         boolean restart = Ai.effects(this, ids);

@@ -44,7 +44,7 @@ final class Ai {
     static String typed = "";
     static List<AiApply.Row> rows = new ArrayList<>();
     static final Set<String> confirmed = new HashSet<>();
-    static boolean busy, waking, applied;
+    static boolean busy, waking;
     static long since;
     static Runnable changed;
 
@@ -123,7 +123,6 @@ final class Ai {
         say(true, phrase);
         rows = new ArrayList<>();
         confirmed.clear();
-        applied = false;
         Context app = c.getApplicationContext();
         AiCore core;
         Map<String, Object> state;
