@@ -29,8 +29,13 @@ public class PluginActivity extends Activity {
             Toast.makeText(this, "Не получилось открыть этот файл", Toast.LENGTH_LONG).show();
         } else {
             // both entries take any unnamed file, so the file itself says which it is
-            startActivity(style(file) ? SettingsActivity.installStyle(this, file)
-                    : SettingsActivity.installPlugin(this, file));
+            try {
+                startActivity(style(file) ? SettingsActivity.installStyle(this, file)
+                        : SettingsActivity.installPlugin(this, file));
+            } catch (SecurityException notLent) {
+                // the other app named the file without letting it be read
+                Toast.makeText(this, "Не получилось открыть этот файл", Toast.LENGTH_LONG).show();
+            }
         }
         finish();
     }
