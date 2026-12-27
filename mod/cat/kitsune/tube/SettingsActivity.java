@@ -168,7 +168,9 @@ public final class SettingsActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.addView(column);
         scroll.setBackground(new Style.Page(this, Style.get(this)));
-        scroll.post(() -> scroll.scrollTo(0, at));
+        // a chat is read from its end
+        if (where == AI && !Ai.chat.isEmpty()) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        else scroll.post(() -> scroll.scrollTo(0, at));
         int page = Style.page(this, Style.get(this));
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
@@ -247,7 +249,7 @@ public final class SettingsActivity extends Activity {
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
-        group(row("star", "Kitsu AI", "Настройки обычной фразой, прямо на телефоне", null, () -> open(AI)),
+        group(row("star", "Kitsu AI", "Демо: чат с заготовленными ответами", null, () -> open(AI)),
                 chess());
         java.util.List<Plugins.Shared> extra = Plugins.menuItems();
         if (!extra.isEmpty()) {
@@ -1894,29 +1896,52 @@ public final class SettingsActivity extends Activity {
     private static java.util.List<AiApply.Row> aiRows;
     private static java.util.Set<String> aiConfirmed;
 
-    /** "Kitsu AI": a phrase in, a list of changes out, and nothing changes until it is agreed to. */
+    /** "Kitsu AI" as a chat. Demo: scripted answers, but the changes are applied for real. */
     private void assistant() {
         back("Kitsu AI");
         Ai.changed = () -> {
             if (where == AI && !isFinishing() && !isDestroyed()) show(false);
         };
-        if (Ai.server == Ai.State.UNKNOWN) note("Проверяю, запущен ли AI…");
-        else if (Ai.server != Ai.State.READY) aiSetup();
-        else aiAsk();
-        if (!Ai.history(this).isEmpty()) {
-            section("Последнее изменение");
-            group(row("back", "Откатить", "Вернуть, как было до него", null, this::aiUndo));
+        bubble(false, "Привет! Напишите, что поменять, или нажмите на пример.\n\n"
+                + "Это демо без ИИ: ответы заготовлены, а настройки меняются по-настоящему.");
+        for (Ai.Turn turn : Ai.chat) bubble(turn.mine, turn.words);
+        if (Ai.busy) {
+            View dots = bubble(false, "• • •");
+            android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(dots, "alpha", 1f, .25f);
+            blink.setDuration(450);
+            blink.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            blink.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            blink.start();
+        }
+        if (!Ai.rows.isEmpty()) {
+            group(row("check", "Применить", null, null, this::aiApply),
+                    row("back", "Отмена", null, null, () -> {
+                        Ai.rows = new java.util.ArrayList<>();
+                        Ai.say(false, "Отменил, ничего не менял.");
+                        show(false);
+                    }));
+        } else if (!Ai.history(this).isEmpty()) {
+            group(row("back", "Откатить", "Вернуть, как было до последнего изменения", null, this::aiUndo));
         }
         if (Ai.restart) restartRow();
-        note("Всё происходит на этом телефоне: то, что вы пишете, уходит только на 127.0.0.1, "
-                + "в Ollama, и нигде не сохраняется.");
-    }
-
-    private void aiAsk() {
-        section("Что поменять");
+        section("Примеры");
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(this);
+        for (String[] one : AiDemo.SCRIPT) {
+            TextView chip = text(one[0], 14, false, Style.ink(this));
+            chip.setPadding(px(16), px(10), px(16), px(10));
+            chip.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x33000000, 20));
+            chip.setOnClickListener(v -> aiSend(one[0]));
+            LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
+            space.rightMargin = px(8);
+            chips.addView(chip, space);
+        }
+        strip.addView(chips);
+        column.addView(strip, gap(-1, -2, 4));
         android.widget.EditText box = new android.widget.EditText(this);
         box.setText(Ai.typed);
-        box.setHint("вырубай шортсы и включи снег");
+        box.setHint("Напишите, что поменять");
         box.setMaxLines(4);
         box.setTextColor(Style.ink(this));
         box.setHintTextColor(Style.ink(this) & 0x00FFFFFF | 0x80000000);
@@ -1928,30 +1953,35 @@ public final class SettingsActivity extends Activity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         column.addView(box, gap(-1, -2, 4));
-        group(row("play", Ai.busy ? "Думаю…" : "Отправить", "На слабом телефоне ответ может идти до двух минут",
-                null, () -> {
-            String phrase = Ai.typed.trim();
-            if (!Ai.busy && !phrase.isEmpty()) Ai.ask(this, phrase);
-        }));
-        if (Ai.message.isEmpty()) return;
-        section("Ответ");
-        group(row("info", Ai.message, null, null, null));
-        if (Ai.rows.isEmpty()) return;
-        section("Изменения");
-        View[] list = new View[Ai.rows.size()];
-        for (int i = 0; i < list.length; i++) {
-            AiApply.Row one = Ai.rows.get(i);
-            String words = AiApply.label(one.setting, one.before) + " → " + AiApply.label(one.setting, one.after)
-                    + (one.setting.danger ? "\nОпасная настройка: спрошу отдельно" : "");
-            list[i] = row(one.setting.danger ? "lock" : "tune", one.setting.title, words, null, null);
-        }
-        group(list);
-        group(row("check", "Применить", null, null, this::aiApply),
-                row("back", "Отмена", null, null, () -> {
-                    Ai.rows = new java.util.ArrayList<>();
-                    Ai.message = "";
-                    show(false);
-                }));
+        group(row("play", "Отправить", null, null, () -> aiSend(Ai.typed)));
+    }
+
+    private void aiSend(String words) {
+        String phrase = words.trim();
+        if (Ai.busy || phrase.isEmpty()) return;
+        Ai.typed = "";
+        Ai.ask(this, phrase);
+    }
+
+    private android.graphics.drawable.Drawable rounded(int colour, int radius) {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(colour);
+        shape.setCornerRadius(px(radius));
+        return shape;
+    }
+
+    /** One message: the person's on the right, the assistant's on the left. */
+    private View bubble(boolean mine, String words) {
+        TextView view = text(words, 15, false, Style.ink(this));
+        view.setPadding(px(16), px(11), px(16), px(11));
+        view.setBackground(rounded(mine ? Style.accent(this) & 0x00FFFFFF | 0x55000000
+                : Style.ink(this) & 0x00FFFFFF | 0x18000000, 20));
+        view.setMaxWidth(Math.round(getResources().getDisplayMetrics().widthPixels * .8f));
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, -2);
+        place.gravity = mine ? Gravity.END : Gravity.START;
+        place.topMargin = px(8);
+        column.addView(view, place);
+        return view;
     }
 
     /** What is missing, step by step. */
@@ -2088,6 +2118,7 @@ public final class SettingsActivity extends Activity {
             }
             if (Ai.effects(this, ids)) Ai.restart = true;
         }
+        Ai.say(false, Ai.message);
         show(false);
     }
 
@@ -2104,6 +2135,7 @@ public final class SettingsActivity extends Activity {
         Ai.message = "Вернул, как было.";
         Ai.rows = new java.util.ArrayList<>();
         Ai.restart = Ai.effects(this, ids);
+        Ai.say(false, Ai.message);
         show(false);
     }
 

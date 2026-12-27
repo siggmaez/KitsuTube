@@ -65,8 +65,27 @@ final class Ai {
 
     enum State { UNKNOWN, NO_SERVER, NO_MODEL, READY }
 
+    /** One bubble of the chat. */
+    static final class Turn {
+        final boolean mine;
+        final String words;
+
+        Turn(boolean mine, String words) {
+            this.mine = mine;
+            this.words = words;
+        }
+    }
+
+    /** The conversation, for as long as the app runs; it is not saved anywhere. */
+    static final List<Turn> chat = new ArrayList<>();
+
+    static void say(boolean mine, String words) {
+        chat.add(new Turn(mine, words));
+        while (chat.size() > 40) chat.remove(0);
+    }
+
     // what the screen shows; kept here so that it outlives the screen being built anew
-    static State server = State.UNKNOWN;
+    static State server = State.READY; // the demo needs no Ollama
     static String typed = "", message = "";
     static List<AiApply.Row> rows = new ArrayList<>();
     static boolean busy, restart;
@@ -143,61 +162,50 @@ final class Ai {
         if (changed != null) changed.run();
     }
 
-    /** Looks whether Ollama and the model are there; more than once while it is starting. */
+    /** Demo: there is nothing to look for. */
     static void check(int tries) {
-        new Thread(() -> {
-            State found = look();
-            main.post(() -> {
-                server = found;
-                done();
-                if (found == State.NO_SERVER && tries > 1) main.postDelayed(() -> check(tries - 1), 2000);
-            });
-        }, "kitsutube-ai-check").start();
     }
 
-    /** Asks the model; the rows or the message are there when changed runs. */
+    /** Demo: the scripted answer, after a short wait, through the same check as the model's. */
     static void ask(Context c, String phrase) {
         busy = true;
         rows = new ArrayList<>();
-        message = "Думаю…";
+        message = "";
         restart = false;
+        say(true, phrase);
         done();
         Context app = c.getApplicationContext();
-        new Thread(() -> {
+        main.postDelayed(() -> {
             List<AiApply.Row> planned = new ArrayList<>();
             String said;
             try {
                 AiCore core = core(app);
                 Map<String, Object> state = AiApply.state(core, store(app), Auth.allows(app));
-                String words = AiCore.cut(phrase);
-                List<String> offered = core.search(words);
-                Object text = call("/api/chat", AiJson.object("model", MODEL, "stream", false,
-                        "format", core.jsonSchema(offered),
-                        "options", AiJson.object("temperature", 0, "num_predict", 256, "num_ctx", 2048),
-                        "messages", java.util.Arrays.asList(
-                                AiJson.object("role", "system", "content", AiCore.SYSTEM),
-                                AiJson.object("role", "user", "content", core.userPrompt(words, offered, state)))),
-                        120).get("message");
-                if (!(text instanceof Map)) throw new IOException("Ollama: no message");
-                AiCore.Answer answer = core.answer(String.valueOf(((Map<?, ?>) text).get("content")), offered);
+                AiCore.Answer answer = core.answer(AiDemo.reply(phrase), null);
                 if (answer.none) said = "Такой настройки нет.";
                 else if (answer.clarify != null) said = answer.clarify;
                 else {
                     planned = AiApply.plan(core, state, answer.changes);
-                    said = planned.isEmpty() ? "Так уже и есть." : "Проверьте, что изменится:";
+                    if (planned.isEmpty()) said = "Так уже и есть.";
+                    else {
+                        StringBuilder list = new StringBuilder("Вот что изменится:");
+                        for (AiApply.Row one : planned) {
+                            list.append("\n• ").append(one.setting.title).append(": ")
+                                    .append(AiApply.label(one.setting, one.before)).append(" → ")
+                                    .append(AiApply.label(one.setting, one.after));
+                            if (one.setting.danger) list.append(" (опасная, спрошу отдельно)");
+                        }
+                        said = list.toString();
+                    }
                 }
             } catch (IOException broken) {
-                said = "Ollama не ответила. Проверьте, что AI запущен, и попробуйте ещё раз.";
+                said = "Не удалось прочитать список настроек.";
             }
-            String words = said;
-            List<AiApply.Row> found = planned;
-            main.post(() -> {
-                busy = false;
-                message = words;
-                rows = found;
-                done();
-            });
-        }, "kitsutube-ai-ask").start();
+            busy = false;
+            rows = planned;
+            say(false, said);
+            done();
+        }, 900);
     }
 
     // ---------------------------------------------------------------- settings

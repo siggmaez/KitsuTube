@@ -39,6 +39,8 @@ jobs:
           java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
           javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/AiCore.java mod/cat/kitsune/tube/AiApply.java tests/cat/kitsune/tube/AiTest.java
           java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AiTest
+          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/AiCore.java mod/cat/kitsune/tube/AiApply.java mod/cat/kitsune/tube/AiDemo.java tests/cat/kitsune/tube/AiDemoTest.java
+          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AiDemoTest
 
       - name: Native libraries from the cache
         id: native
