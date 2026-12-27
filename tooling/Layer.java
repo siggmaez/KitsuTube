@@ -34,7 +34,8 @@ public final class Layer {
             KEY = 0x010101e8, FOREGROUND_TYPE = 0x01010599,
             ICON = 0x01010002, ROUND_ICON = 0x0101052c, RESOURCE = 0x01010025, PROCESS = 0x01010011,
             LAUNCH_MODE = 0x0101001d, TASK_AFFINITY = 0x01010012, NO_RECENTS = 0x01010017,
-            PERMISSION = 0x01010006, VALUE = 0x01010024, EXTRACT_NATIVE = 0x010104ea;
+            PERMISSION = 0x01010006, VALUE = 0x01010024, EXTRACT_NATIVE = 0x010104ea,
+            SCHEME = 0x01010027, HOST = 0x01010028, PATH_PATTERN = 0x0101002c;
 
     private static File out;
 
@@ -271,6 +272,8 @@ public final class Layer {
         text(shared.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
         text(shared.newElement("data"), "mimeType", MIME_TYPE, "text/plain");
 
+        plugins(app);
+
         ResXmlElement service = app.newElement("service");
         text(service, "name", NAME, "cat.kitsune.tube.DownloadService");
         value(service, "exported", EXPORTED, ValueType.BOOLEAN, 0);
@@ -288,6 +291,38 @@ public final class Layer {
         value(always, "value", VALUE, ValueType.BOOLEAN, 0);
         // ByeDPI is a program: it has to lie in the file system to be run
         value(app, "extractNativeLibs", EXTRACT_NATIVE, ValueType.BOOLEAN, -1);
+    }
+
+    /**
+     * "Open with" and "share" for plugin files. A .kplugin has no type of its own: most apps call it
+     * a binary file, some a zip, and those that keep the name in the address are matched by it.
+     */
+    private static void plugins(ResXmlElement app) {
+        // android:Theme.Translucent.NoTitleBar
+        ResXmlElement take = activity(app, "cat.kitsune.tube.PluginActivity", 0x01030010);
+        text(take, "label", LABEL, "Загрузить плагин на KitsuTube");
+        value(take, "exported", EXPORTED, ValueType.BOOLEAN, -1);
+        for (String action : new String[] {"android.intent.action.VIEW", "android.intent.action.SEND"}) {
+            ResXmlElement filter = take.newElement("intent-filter");
+            text(filter.newElement("action"), "name", NAME, action);
+            text(filter.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
+            for (String type : new String[] {"application/octet-stream", "application/zip",
+                    "application/x-kplugin"}) {
+                text(filter.newElement("data"), "mimeType", MIME_TYPE, type);
+            }
+        }
+        ResXmlElement named = take.newElement("intent-filter");
+        text(named.newElement("action"), "name", NAME, "android.intent.action.VIEW");
+        text(named.newElement("category"), "name", NAME, "android.intent.category.DEFAULT");
+        ResXmlElement data = named.newElement("data");
+        text(data, "scheme", SCHEME, "content");
+        text(data, "host", HOST, "*");
+        text(data, "mimeType", MIME_TYPE, "*/*");
+        // the pattern stops at the first dot it meets, so names with dots in them need their own
+        String dot = ".*\\.";
+        for (int dots = 1; dots <= 4; dots++) {
+            text(named.newElement("data"), "pathPattern", PATH_PATTERN, dot.repeat(dots) + "kplugin");
+        }
     }
 
     private static ResXmlElement activity(ResXmlElement app, String name, int theme) {

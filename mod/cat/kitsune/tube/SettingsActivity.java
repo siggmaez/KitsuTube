@@ -51,6 +51,8 @@ public final class SettingsActivity extends Activity {
         if (getActionBar() != null) getActionBar().hide();
         where = saved != null ? saved.getInt("page") : getIntent().getIntExtra("page", HOME);
         show(false);
+        // a file sent here from another app (see PluginActivity): asked about like a picked one
+        if (saved == null && where == PLUGINS && getIntent().getData() != null) picked(getIntent().getData());
         if (saved == null && getIntent().getBooleanExtra("allow_byedpi", false)) {
             Intent allow = android.net.VpnService.prepare(this);
             if (allow != null) startActivityForResult(allow, ALLOW_VPN);
@@ -61,6 +63,12 @@ public final class SettingsActivity extends Activity {
     /** The ByeDPI page, going straight to the VPN permission (see ByeDpi.fallBack). */
     static Intent allowByeDpi(Context c) {
         return new Intent(c, SettingsActivity.class).putExtra("page", BYEDPI).putExtra("allow_byedpi", true);
+    }
+
+    /** The plugins page, asking whether to install this file. */
+    static Intent installPlugin(Context c, Uri file) {
+        return new Intent(c, SettingsActivity.class).putExtra("page", PLUGINS).setData(file)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
     @Override
