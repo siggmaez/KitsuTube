@@ -1,69 +1,31 @@
 /*
- * KitsuTube (GPL-3.0). "Kitsu AI": the model in Ollama on this phone, Termux that runs it, and the
- * phone's side of applying its changes. What is typed goes to 127.0.0.1 and nowhere else; it is
- * neither logged nor kept.
+ * KitsuTube (GPL-3.0). "Kitsu AI" on the phone: the chat on screen, the question on its way to the
+ * server, and applying what was agreed to. What is typed is neither logged nor saved.
  */
 package cat.kitsune.tube;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.Proxy;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 final class Ai {
 
-    /** The one address the assistant talks to. */
-    private static final String OLLAMA = "http://127.0.0.1:11434";
-    private static final String MODEL = "kitsuai";
-    static final String TERMUX = "com.termux", RUN = "com.termux.permission.RUN_COMMAND";
-    private static final String BASH = "/data/data/com.termux/files/usr/bin/bash";
-
-    private static final String FILE = "kitsuai-q4_k_m.gguf";
-    private static final String SOURCE = "https://github.com/siggmaez/KitsuTube/releases/download/ai0.1.0/" + FILE;
-    private static final String SHA256 = "205a98b6a31bcb38c23f03e9c09dc3f62efadfc7868193f9a2add05325c6c080";
-
-    static final String INSTALL = "pkg update -y && pkg install -y ollama curl";
-    static final String ALLOW = "mkdir -p ~/.termux && echo 'allow-external-apps=true' >> ~/.termux/termux.properties"
-            + " && termux-reload-settings";
-    static final String SERVE = "termux-wake-lock; ollama serve";
-    /** Downloads the model, checks it and hands it to Ollama. Safe to run again after a break. */
-    static final String GET_MODEL = "(\nset -e\ncd ~\n"
-            + "ollama list >/dev/null 2>&1 || { nohup ollama serve >/dev/null 2>&1 & sleep 5; }\n"
-            + "echo '" + SHA256 + "  " + FILE + "' | sha256sum -c --status 2>/dev/null || "
-            + "curl -L --fail -C - -o " + FILE + " " + SOURCE + "\n"
-            + "echo '" + SHA256 + "  " + FILE + "' | sha256sum -c\n"
-            + "cat > Modelfile.kitsuai <<'END'\n"
-            + "FROM ./" + FILE + "\n"
-            + "PARAMETER temperature 0\n"
-            + "PARAMETER num_ctx 2048\n"
-            + "PARAMETER stop <|im_end|>\n"
-            + "TEMPLATE \"\"\"{{ if .System }}<|im_start|>system\n"
-            + "{{ .System }}<|im_end|>\n"
-            + "{{ end }}<|im_start|>user\n"
-            + "{{ .Prompt }}<|im_end|>\n"
-            + "<|im_start|>assistant\n"
-            + "\"\"\"\n"
-            + "END\n"
-            + "ollama create " + MODEL + " -f Modelfile.kitsuai\n"
-            + "rm " + FILE + " Modelfile.kitsuai\n"
-            + "echo 'Готово. Вернитесь в KitsuTube.'\n)";
-
-    enum State { UNKNOWN, NO_SERVER, NO_MODEL, READY }
+    static final int MAX_TEXT = 300;
+    private static final String PREFS = "kitsutube_ai";
 
     /** One bubble of the chat. */
     static final class Turn {
@@ -76,136 +38,172 @@ final class Ai {
         }
     }
 
-    /** The conversation, for as long as the app runs; it is not saved anywhere. */
+    // what the screen shows; kept here so that it outlives the screen being built anew
+    /** The conversation, for as long as the app runs. The server is never sent it. */
     static final List<Turn> chat = new ArrayList<>();
+    static String typed = "";
+    static List<AiApply.Row> rows = new ArrayList<>();
+    static final Set<String> confirmed = new HashSet<>();
+    static boolean busy, waking, applied;
+    static long since;
+    static Runnable changed;
+
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static AiServer.Request running;
+    private static AiCore core;
+
+    private Ai() {
+    }
+
+    /** Russian for those who read it, English for everyone else. */
+    static String t(String russian, String english) {
+        return russian() ? russian : english;
+    }
+
+    private static boolean russian() {
+        String language = Locale.getDefault().getLanguage();
+        return language.equals("ru") || language.equals("kk") || language.equals("uk") || language.equals("be");
+    }
+
+    static String change(AiApply.Row one) {
+        return AiApply.label(one.setting, one.before, russian()) + " → "
+                + AiApply.label(one.setting, one.after, russian());
+    }
 
     static void say(boolean mine, String words) {
         chat.add(new Turn(mine, words));
         while (chat.size() > 40) chat.remove(0);
     }
 
-    // what the screen shows; kept here so that it outlives the screen being built anew
-    static State server = State.READY; // the demo needs no Ollama
-    static String typed = "", message = "";
-    static List<AiApply.Row> rows = new ArrayList<>();
-    static boolean busy, restart;
-    static Runnable changed;
-
-    private static final Handler main = new Handler(Looper.getMainLooper());
-    private static AiCore core;
-
-    private Ai() {
-    }
-
     static synchronized AiCore core(Context c) throws IOException {
         if (core == null) {
             try (InputStream in = c.getAssets().open("kitsutube/ai_settings.json")) {
-                core = new AiCore(new String(all(in), StandardCharsets.UTF_8));
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] part = new byte[8192];
+                for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
+                core = new AiCore(new String(out.toByteArray(), StandardCharsets.UTF_8));
             }
         }
         return core;
     }
 
-    private static byte[] all(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] part = new byte[8192];
-        for (int n; (n = in.read(part)) > 0; ) {
-            if (out.size() + n > 1 << 20) throw new IOException("too long");
-            out.write(part, 0, n);
-        }
-        return out.toByteArray();
+    // ---------------------------------------------------------------- the server
+
+    static String address(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("server", AiServer.ADDRESS);
     }
 
-    // ---------------------------------------------------------------- Ollama
-
-    private static Map<?, ?> call(String path, Object body, int seconds) throws IOException {
-        HttpURLConnection link = (HttpURLConnection) new URL(OLLAMA + path).openConnection(Proxy.NO_PROXY);
-        link.setInstanceFollowRedirects(false);
-        link.setConnectTimeout(2000);
-        link.setReadTimeout(seconds * 1000);
-        try {
-            if (body != null) {
-                link.setDoOutput(true);
-                link.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream out = link.getOutputStream()) {
-                    out.write(AiJson.write(body).getBytes(StandardCharsets.UTF_8));
-                }
-            }
-            if (link.getResponseCode() != 200) throw new IOException("Ollama: " + link.getResponseCode());
-            try (InputStream in = link.getInputStream()) {
-                return (Map<?, ?>) AiJson.parse(new String(all(in), StandardCharsets.UTF_8));
-            }
-        } catch (IllegalArgumentException | ClassCastException odd) {
-            throw new IOException("Ollama: not the expected answer");
-        } finally {
-            link.disconnect();
+    /** Empty puts the usual one back; false when it is not an https address. */
+    static boolean setAddress(Context c, String typed) {
+        SharedPreferences.Editor edit = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        if (typed.trim().isEmpty()) {
+            edit.remove("server").apply();
+            return true;
         }
+        String address = AiServer.address(typed);
+        if (address == null) return false;
+        edit.putString("server", address).apply();
+        return true;
     }
 
-    private static State look() {
-        try {
-            Object models = call("/api/tags", null, 5).get("models");
-            if (models instanceof List) {
-                for (Object one : (List<?>) models) {
-                    if (one instanceof Map && String.valueOf(((Map<?, ?>) one).get("name")).startsWith(MODEL + ":")) {
-                        return State.READY;
-                    }
-                }
-            }
-            return State.NO_MODEL;
-        } catch (IOException off) {
-            return State.NO_SERVER;
-        }
+    static boolean agreed(Context c) {
+        return address(c).equals(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("agreed", ""));
+    }
+
+    static void agree(Context c) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("agreed", address(c)).apply();
     }
 
     private static void done() {
         if (changed != null) changed.run();
     }
 
-    /** Demo: there is nothing to look for. */
-    static void check(int tries) {
+    /** Sends the phrase and the settings as they are; the answer lands in chat and rows. */
+    static void ask(Context c, String phrase) {
+        say(true, phrase);
+        rows = new ArrayList<>();
+        confirmed.clear();
+        applied = false;
+        Context app = c.getApplicationContext();
+        AiCore core;
+        Map<String, Object> state;
+        try {
+            core = core(app);
+            state = AiApply.state(core, store(app), Auth.allows(app));
+        } catch (IOException broken) {
+            say(false, t("Не удалось прочитать список настроек.", "Could not read the list of settings."));
+            done();
+            return;
+        }
+        // only what the schema names goes out: an own accent colour has no name there
+        state.values().removeIf("custom"::equals);
+        String body = AiServer.body(phrase, state), server = address(app);
+        AiServer.Request request = running = new AiServer.Request();
+        busy = true;
+        waking = false;
+        since = SystemClock.elapsedRealtime();
+        done();
+        new Thread(() -> {
+            AiServer.Reply reply = null;
+            String failed = null;
+            try {
+                String data = request.ask(server, "KitsuTube/" + Updates.VERSION + " (Android)", body,
+                        () -> main.post(() -> {
+                            if (running != request || waking) return;
+                            waking = true;
+                            done();
+                        }));
+                reply = AiServer.reply(core, data);
+            } catch (AiServer.Failure failure) {
+                failed = words(failure.why);
+            } catch (IllegalArgumentException odd) {
+                failed = t("Сервер ответил что-то непонятное. Ничего не менял.",
+                        "The server's answer made no sense. Nothing was changed.");
+            }
+            AiServer.Reply got = reply;
+            String problem = failed;
+            main.post(() -> {
+                if (running != request) return; // cancelled
+                running = null;
+                busy = false;
+                if (got == null) say(false, problem);
+                else answer(app, core, got);
+                done();
+            });
+        }, "kitsutube-ai-ask").start();
     }
 
-    /** Demo: the scripted answer, after a short wait, through the same check as the model's. */
-    static void ask(Context c, String phrase) {
-        busy = true;
-        rows = new ArrayList<>();
-        message = "";
-        restart = false;
-        say(true, phrase);
+    private static String words(AiServer.Why why) {
+        switch (why) {
+            case OFFLINE: return t("Нет связи с сервером. Проверьте интернет.", "Cannot reach the server.");
+            case REFUSED: return t("Сервер не принял запрос.", "The server refused the request.");
+            case TIMEOUT: return t("Сервер не ответил вовремя. Попробуйте ещё раз.",
+                    "The server did not answer in time. Try again.");
+            default: return t("Сервер не смог ответить. Попробуйте ещё раз.",
+                    "The server could not answer. Try again.");
+        }
+    }
+
+    private static void answer(Context c, AiCore core, AiServer.Reply reply) {
+        if (reply.chat != null) say(false, reply.chat);
+        else if (reply.error != null) say(false, t("Ошибка сервера: ", "Server error: ") + reply.error);
+        else if (reply.answer.none) say(false, t("Такой настройки у меня нет.", "I have no such setting."));
+        else if (reply.answer.clarify != null) say(false, reply.answer.clarify);
+        else {
+            // as the settings are now, not as they were when the question left
+            rows = AiApply.plan(core, AiApply.state(core, store(c), Auth.allows(c)), reply.answer.changes);
+            say(false, rows.isEmpty() ? t("Так уже и настроено.", "It is already set that way.")
+                    : t("Вот что изменится:", "This is what will change:"));
+        }
+    }
+
+    static void cancel() {
+        if (running == null) return;
+        running.cancel();
+        running = null;
+        busy = false;
+        say(false, t("Отменено.", "Cancelled."));
         done();
-        Context app = c.getApplicationContext();
-        main.postDelayed(() -> {
-            List<AiApply.Row> planned = new ArrayList<>();
-            String said;
-            try {
-                AiCore core = core(app);
-                Map<String, Object> state = AiApply.state(core, store(app), Auth.allows(app));
-                AiCore.Answer answer = core.answer(AiDemo.reply(phrase), null);
-                if (answer.none) said = "Такой настройки нет.";
-                else if (answer.clarify != null) said = answer.clarify;
-                else {
-                    planned = AiApply.plan(core, state, answer.changes);
-                    if (planned.isEmpty()) said = "Так уже и есть.";
-                    else {
-                        StringBuilder list = new StringBuilder("Вот что изменится:");
-                        for (AiApply.Row one : planned) {
-                            list.append("\n• ").append(one.setting.title).append(": ")
-                                    .append(AiApply.label(one.setting, one.before)).append(" → ")
-                                    .append(AiApply.label(one.setting, one.after));
-                            if (one.setting.danger) list.append(" (опасная, спрошу отдельно)");
-                        }
-                        said = list.toString();
-                    }
-                }
-            } catch (IOException broken) {
-                said = "Не удалось прочитать список настроек.";
-            }
-            busy = false;
-            rows = planned;
-            say(false, said);
-            done();
-        }, 900);
     }
 
     // ---------------------------------------------------------------- settings
@@ -231,7 +229,7 @@ final class Ai {
 
     /** The records of what was applied, the newest last. */
     static List<Object> history(Context c) {
-        String saved = c.getSharedPreferences("kitsutube_ai", Context.MODE_PRIVATE).getString("undo", "[]");
+        String saved = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("undo", "[]");
         List<Object> out = new ArrayList<>();
         try {
             out.addAll((List<?>) AiJson.parse(saved));
@@ -243,7 +241,7 @@ final class Ai {
 
     static void remember(Context c, List<Object> history) {
         while (history.size() > 10) history.remove(0);
-        c.getSharedPreferences("kitsutube_ai", Context.MODE_PRIVATE).edit()
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("undo", AiJson.write(history)).apply();
     }
 
@@ -272,33 +270,4 @@ final class Ai {
         return again;
     }
 
-    // ---------------------------------------------------------------- Termux
-
-    static boolean termux(Context c) {
-        try {
-            c.getPackageManager().getPackageInfo(TERMUX, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException missing) {
-            return false;
-        }
-    }
-
-    static boolean permitted(Context c) {
-        return c.checkSelfPermission(RUN) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    /** Runs a script in Termux, out of sight or in a session the person can watch. */
-    static boolean run(Context c, String script, boolean hidden) {
-        Intent order = new Intent("com.termux.RUN_COMMAND").setClassName(TERMUX, "com.termux.app.RunCommandService")
-                .putExtra("com.termux.RUN_COMMAND_PATH", BASH)
-                .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[] {"-lc", script})
-                .putExtra("com.termux.RUN_COMMAND_BACKGROUND", hidden)
-                .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0");
-        try {
-            return c.startForegroundService(order) != null;
-        } catch (RuntimeException refused) {
-            android.util.Log.w("KitsuTube", "assistant: Termux refused: " + refused);
-            return false;
-        }
-    }
 }

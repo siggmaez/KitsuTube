@@ -216,10 +216,6 @@ public final class Layer {
         }
         ResXmlElement queries = manifest.getManifestElement().newElement("queries");
         text(queries.newElement("package"), "name", NAME, "app.revanced.android.gms");
-        // "Kitsu AI" runs Ollama in Termux, with the person's permission
-        text(queries.newElement("package"), "name", NAME, "com.termux");
-        ResXmlElement termux = manifest.getManifestElement().newElement("uses-permission");
-        text(termux, "name", NAME, "com.termux.permission.RUN_COMMAND");
         ResXmlElement install = manifest.getManifestElement().newElement("uses-permission");
         text(install, "name", NAME, "android.permission.REQUEST_INSTALL_PACKAGES");
     }

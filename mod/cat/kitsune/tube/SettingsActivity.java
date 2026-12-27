@@ -33,7 +33,7 @@ public final class SettingsActivity extends Activity {
             NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30,
             ALL_BADGES = 31, BYEDPI = 32, AI = 33;
     private Plugins.Shared pluginItem;
-    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3, ASK_TERMUX = 4, ALLOW_AI_VPN = 5;
+    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3, ALLOW_AI_VPN = 5;
     private static final String VERSION = Updates.VERSION;
 
     private int where = HOME;
@@ -100,8 +100,6 @@ public final class SettingsActivity extends Activity {
     protected void onStart() {
         super.onStart();
         if (where == ADMIN && scroll != null) show(false);
-        // back from Termux: it may be ready by now
-        if (where == AI && scroll != null) Ai.check(1);
     }
 
     private void open(int page) {
@@ -116,7 +114,6 @@ public final class SettingsActivity extends Activity {
         }
         where = page;
         scroll = null;
-        if (page == AI) Ai.check(1);
         show(Style.prefs(this).getBoolean("motion", true));
     }
 
@@ -244,13 +241,13 @@ public final class SettingsActivity extends Activity {
 
     private void home() {
         hero("KitsuTube", "YouTube 21.35.448 · версия " + VERSION);
+        kitsuAi();
         section("Аккаунт");
         group(go("group", "Telegram", telegram(), ACCOUNT));
         section("Основные настройки");
         tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                 tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
-        group(row("star", "Kitsu AI", "Демо: чат с заготовленными ответами", null, () -> open(AI)),
-                chess());
+        group(chess());
         java.util.List<Plugins.Shared> extra = Plugins.menuItems();
         if (!extra.isEmpty()) {
             section("От плагинов");
@@ -535,13 +532,7 @@ public final class SettingsActivity extends Activity {
     private View shortsGone() {
         return toggle("tune", "Убрать Shorts совсем", "Кнопка внизу, полки в ленте, поиске и подписках",
                 Style.prefs(this).getBoolean("no_shorts", false), on -> {
-                    Style.prefs(this).edit().putBoolean("no_shorts", on).putBoolean("hide_shorts", on).apply();
-                    SharedPreferences.Editor edit = morphe().edit();
-                    for (String key : new String[] {"home", "search", "subscriptions", "history", "channel",
-                            "search_suggestions", "video_description"}) {
-                        edit.putBoolean("morphe_hide_shorts_" + key, on);
-                    }
-                    edit.putBoolean("morphe_disable_shorts_resuming_on_startup", on).apply();
+                    AiApply.write(AiApply.shortsGone(on), Ai.store(this));
                     show(false);
                 });
     }
@@ -566,10 +557,8 @@ public final class SettingsActivity extends Activity {
         section("Нижняя панель");
         group(shortsGone(), flag("tune", "Кнопка Shorts", "Убрать из нижней панели", "hide_shorts"),
                 toggle("tune", "Настройки вместо профиля", "Вкладка «Вы» заменяется кнопкой настроек",
-                        Style.prefs(this).getBoolean("hide_you", false), on -> {
-                            Style.prefs(this).edit().putBoolean("hide_you", on).apply();
-                            morphe().edit().putBoolean("morphe_show_settings_button", on).apply();
-                        }));
+                        Style.prefs(this).getBoolean("hide_you", false),
+                        on -> AiApply.write(AiApply.hideYou(on), Ai.store(this))));
         section("Лента");
         group(patch("play", "Стримы", "Скрыть прямые трансляции", false, "hide_live_streams"),
                 patch("group", "Посты сообщества", "Скрыть записи каналов", false,
@@ -1896,53 +1885,65 @@ public final class SettingsActivity extends Activity {
     private static java.util.List<AiApply.Row> aiRows;
     private static java.util.Set<String> aiConfirmed;
 
-    /** "Kitsu AI" as a chat. Demo: scripted answers, but the changes are applied for real. */
+    /** The way into the assistant, above everything else. */
+    private void kitsuAi() {
+        LinearLayout button = (LinearLayout) row("star", "Kitsu AI",
+                Ai.t("Настройки обычными словами и разговор", "Settings in plain words, and a chat"), null,
+                () -> open(AI));
+        button.setMinimumHeight(px(84));
+        group(button);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080),
+                rounded(Style.accent(this) & 0x00FFFFFF | 0x40000000, 28), null));
+    }
+
+    /** "Kitsu AI" as a chat. The model only proposes: nothing changes until "Применить". */
     private void assistant() {
         back("Kitsu AI");
         Ai.changed = () -> {
             if (where == AI && !isFinishing() && !isDestroyed()) show(false);
         };
-        bubble(false, "Привет! Напишите, что поменять, или нажмите на пример.\n\n"
-                + "Это демо без ИИ: ответы заготовлены, а настройки меняются по-настоящему.");
+        bubble(false, Ai.t("Привет! Я Кицу. Напишите, что поменять в настройках, или просто поболтаем.",
+                "Hi! I'm Kitsu. Tell me what to change in the settings, or just chat."));
         for (Ai.Turn turn : Ai.chat) bubble(turn.mine, turn.words);
-        if (Ai.busy) {
-            View dots = bubble(false, "• • •");
-            android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(dots, "alpha", 1f, .25f);
-            blink.setDuration(450);
-            blink.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            blink.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-            blink.start();
+        if (Ai.busy) aiThinking();
+        if (!Ai.rows.isEmpty()) aiCard();
+        else if (Ai.applied && !Ai.history(this).isEmpty()) {
+            group(row("back", Ai.t("Вернуть как было", "Undo"), null, null, this::aiUndo));
         }
-        if (!Ai.rows.isEmpty()) {
-            group(row("check", "Применить", null, null, this::aiApply),
-                    row("back", "Отмена", null, null, () -> {
-                        Ai.rows = new java.util.ArrayList<>();
-                        Ai.say(false, "Отменил, ничего не менял.");
-                        show(false);
-                    }));
-        } else if (!Ai.history(this).isEmpty()) {
-            group(row("back", "Откатить", "Вернуть, как было до последнего изменения", null, this::aiUndo));
-        }
-        if (Ai.restart) restartRow();
-        section("Примеры");
+
         android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(this);
-        for (String[] one : AiDemo.SCRIPT) {
-            TextView chip = text(one[0], 14, false, Style.ink(this));
+        for (String words : new String[] {Ai.t("Убери шортсы", "Remove Shorts"), Ai.t("Включи снег", "Turn on snow"),
+                Ai.t("Сделай тёмную тему", "Make the theme dark"), Ai.t("Что ты умеешь?", "What can you do?")}) {
+            TextView chip = text(words, 14, false, Style.ink(this));
             chip.setPadding(px(16), px(10), px(16), px(10));
             chip.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x33000000, 20));
-            chip.setOnClickListener(v -> aiSend(one[0]));
+            chip.setOnClickListener(v -> aiSend(words));
             LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
             space.rightMargin = px(8);
             chips.addView(chip, space);
         }
         strip.addView(chips);
-        column.addView(strip, gap(-1, -2, 4));
+        column.addView(strip, gap(-1, -2, 16));
+        column.addView(aiInput(), gap(-1, -2, 8));
+
+        TextView other = text(Ai.t("Дополнительно: адрес сервера", "Advanced: server address"), 12, false,
+                Style.ink(this));
+        other.setAlpha(0.6f);
+        other.setPadding(px(16), px(18), px(16), px(8));
+        other.setOnClickListener(v -> aiAddress());
+        column.addView(other);
+    }
+
+    private View aiInput() {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
         android.widget.EditText box = new android.widget.EditText(this);
         box.setText(Ai.typed);
-        box.setHint("Напишите, что поменять");
+        box.setHint(Ai.t("Напишите сообщение", "Write a message"));
         box.setMaxLines(4);
+        box.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(Ai.MAX_TEXT)});
         box.setTextColor(Style.ink(this));
         box.setHintTextColor(Style.ink(this) & 0x00FFFFFF | 0x80000000);
         box.addTextChangedListener(new android.text.TextWatcher() {
@@ -1952,15 +1953,105 @@ public final class SettingsActivity extends Activity {
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
-        column.addView(box, gap(-1, -2, 4));
-        group(row("play", "Отправить", null, null, () -> aiSend(Ai.typed)));
+        line.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView send = new ImageView(this);
+        send.setImageDrawable(new Glyph("play", Style.ink(this)));
+        send.setPadding(px(12), px(12), px(12), px(12));
+        send.setBackground(rounded(Style.accent(this) & 0x00FFFFFF | 0x55000000, 26));
+        send.setContentDescription(Ai.t("Отправить", "Send"));
+        send.setEnabled(!Ai.busy);
+        send.setAlpha(Ai.busy ? 0.35f : 1f);
+        send.setOnClickListener(v -> aiSend(Ai.typed));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(52), px(52));
+        at.leftMargin = px(8);
+        line.addView(send, at);
+        return line;
     }
 
+    private void aiThinking() {
+        String thinking = Ai.waking ? Ai.t("Сервер просыпается…", "The server is waking up…")
+                : Ai.t("Кицу думает…", "Kitsu is thinking…");
+        String patience = Ai.t("\nСервер бесплатный, это может занять до минуты",
+                "\nThe server is free, this can take up to a minute");
+        TextView view = (TextView) bubble(false, thinking);
+        view.postDelayed(() -> view.setText(thinking + patience),
+                Math.max(0, Ai.since + 15_000 - android.os.SystemClock.elapsedRealtime()));
+        android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(view, "alpha", 1f, .45f);
+        blink.setDuration(600);
+        blink.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        blink.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        blink.start();
+        group(row("back", Ai.t("Отмена", "Cancel"), null, null, Ai::cancel));
+    }
+
+    /** "was → becomes"; a dangerous change has a box of its own, unticked. */
+    private void aiCard() {
+        View[] list = new View[Ai.rows.size()];
+        for (int i = 0; i < list.length; i++) {
+            AiApply.Row one = Ai.rows.get(i);
+            String words = Ai.change(one);
+            android.widget.CheckBox agree = null;
+            if (one.setting.danger) {
+                words += "\n⚠ " + Ai.t(one.setting.warning, one.setting.warningEn);
+                if (one.setting.id.equals("byedpi") && Boolean.TRUE.equals(one.after)
+                        && !ByeDpi.up(this) && ByeDpi.otherVpn(this)) {
+                    words += Ai.t("\nСейчас работает другой VPN: он отключится.",
+                            "\nAnother VPN is on: it will be turned off.");
+                }
+                agree = new android.widget.CheckBox(this);
+                agree.setChecked(Ai.confirmed.contains(one.setting.id));
+                agree.setContentDescription(Ai.t("Понимаю и согласен", "I understand and agree"));
+                agree.setOnCheckedChangeListener((box, on) -> {
+                    if (on) Ai.confirmed.add(one.setting.id);
+                    else Ai.confirmed.remove(one.setting.id);
+                });
+            }
+            android.widget.CheckBox box = agree;
+            list[i] = row(one.setting.danger ? "lock" : "tune", Ai.t(one.setting.title, one.setting.titleEn), words,
+                    box, box == null ? null : box::toggle);
+        }
+        group(list);
+        group(row("check", Ai.t("Применить", "Apply"), null, null, this::aiApply),
+                row("back", Ai.t("Отмена", "Cancel"), null, null, () -> {
+                    Ai.rows = new java.util.ArrayList<>();
+                    Ai.say(false, Ai.t("Отменил, ничего не менял.", "Cancelled, nothing changed."));
+                    show(false);
+                }));
+    }
+
+    /** Nothing leaves the phone before the person has agreed to it, once for each server. */
     private void aiSend(String words) {
         String phrase = words.trim();
         if (Ai.busy || phrase.isEmpty()) return;
+        if (!Ai.agreed(this)) {
+            String server = Ai.address(this);
+            String to = server.equals(AiServer.ADDRESS) ? "ModelScope (Alibaba)" : Uri.parse(server).getHost();
+            new Sheet(this).setTitle("Kitsu AI")
+                    .setMessage(Ai.t("Ваши сообщения и текущие настройки KitsuTube отправляются на сервер " + to
+                                    + ". Не пишите личные данные.",
+                            "Your messages and current KitsuTube settings are sent to the " + to
+                                    + " server. Do not write personal data."))
+                    .setPositiveButton(Ai.t("Понятно", "Got it"), (d, w) -> {
+                        Ai.agree(this);
+                        aiSend(phrase);
+                    })
+                    .setNegativeButton(Ai.t("Отмена", "Cancel"), null).show();
+            return;
+        }
         Ai.typed = "";
         Ai.ask(this, phrase);
+    }
+
+    private void aiAddress() {
+        typed(Ai.t("Адрес сервера (пусто — обычный)", "Server address (empty for the usual one)"),
+                Ai.address(this), false, words -> {
+                    if (!Ai.setAddress(this, words)) {
+                        Toast.makeText(this, Ai.t("Нужен адрес, начинающийся с https://",
+                                "An address starting with https:// is needed"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Toast.makeText(this, Ai.address(this), Toast.LENGTH_LONG).show();
+                });
     }
 
     private android.graphics.drawable.Drawable rounded(int colour, int radius) {
@@ -1984,110 +2075,16 @@ public final class SettingsActivity extends Activity {
         return view;
     }
 
-    /** What is missing, step by step. */
-    private void aiSetup() {
-        boolean installed = Ai.termux(this);
-        section(Ai.server == Ai.State.NO_MODEL ? "Ollama запущена, нужна модель" : "AI пока не запущен");
-        note("Нужны Termux, Ollama и модель (докачивается отдельно, около 400 МБ; свободно нужно около 1 ГБ). "
-                + "Ollama для Termux есть только на 64-битных телефонах.");
-        if (java.util.Arrays.stream(android.os.Build.SUPPORTED_64_BIT_ABIS).count() == 0) {
-            note("Этот телефон 32-битный: здесь помощник работать не будет.");
-            return;
-        }
-        section("1. Termux");
-        group(row(installed ? "check" : "download", installed ? "Termux установлен" : "Скачать Termux",
-                "Из F-Droid или GitHub, версия из Google Play не подходит", null,
-                () -> visit("https://f-droid.org/packages/com.termux/")));
-        section("2. Ollama");
-        group(aiCopy("Команда установки", Ai.INSTALL));
-        section("3. Разрешить KitsuTube запускать команды");
-        group(aiCopy("Команда для Termux", Ai.ALLOW),
-                row(Ai.permitted(this) ? "check" : "lock", Ai.permitted(this) ? "Разрешение выдано"
-                        : "Выдать разрешение", "«Выполнять команды в Termux»", null, () -> {
-                    if (!Ai.termux(this)) {
-                        Toast.makeText(this, "Сначала установите Termux", Toast.LENGTH_LONG).show();
-                    } else {
-                        requestPermissions(new String[] {Ai.RUN}, ASK_TERMUX);
-                    }
-                }));
-        section("4. Запустить");
-        group(row("play", "Запустить AI", "ollama serve в Termux", null, () -> {
-                    if (aiRun(Ai.SERVE, true)) {
-                        Toast.makeText(this, "Запускаю…", Toast.LENGTH_SHORT).show();
-                        Ai.check(8);
-                    }
-                }),
-                aiCopy("Или вручную в Termux", Ai.SERVE));
-        section("5. Модель");
-        group(row("download", "Скачать модель", "Откроется Termux и покажет ход загрузки", null, () -> {
-                    if (aiRun(Ai.GET_MODEL + "; echo; read -p 'Enter — закрыть'", false)) {
-                        Intent open = getPackageManager().getLaunchIntentForPackage(Ai.TERMUX);
-                        if (open != null) startActivity(open);
-                    }
-                }),
-                aiCopy("Или вставить команды в Termux", Ai.GET_MODEL));
-        group(row("motion", "Проверить снова", null, null, () -> Ai.check(1)));
-        note("Если Android выключает AI в фоне, разрешите Termux работу без ограничений батареи.");
-    }
-
-    private View aiCopy(String name, String command) {
-        return row("link", name, command.length() > 120 ? "Нажмите, чтобы скопировать" : command, null,
-                () -> copy(command));
-    }
-
-    private boolean aiRun(String script, boolean hidden) {
-        String why = null;
-        if (!Ai.termux(this)) why = "Сначала установите Termux";
-        else if (!Ai.permitted(this)) why = "Сначала выдайте разрешение (шаг 3)";
-        else if (!Ai.run(this, script, hidden)) why = "Termux не принял команду. Откройте его и попробуйте ещё раз";
-        if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
-        return why == null;
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int request, String[] names, int[] granted) {
-        if (request != ASK_TERMUX) return;
-        if (!Ai.permitted(this)) {
-            Toast.makeText(this, "Разрешение можно выдать в настройках приложения → Разрешения → Дополнительные",
-                    Toast.LENGTH_LONG).show();
-        }
-        if (where == AI) show(false);
-    }
-
     private void aiApply() {
         aiRows = new java.util.ArrayList<>(Ai.rows);
-        aiConfirmed = new java.util.HashSet<>();
+        aiConfirmed = new java.util.HashSet<>(Ai.confirmed);
         // what needs the confirmed account is not changed around it
         if (!Auth.allows(this) && aiRows.removeIf(one -> one.setting.id.equals("badges")
                 || one.setting.id.equals("route") && "server".equals(one.after))) {
-            Toast.makeText(this, "Значки и путь через сервер требуют подтверждения Telegram",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Ai.t("Значки и путь через сервер требуют подтверждения Telegram",
+                    "Badges and the server route need the Telegram confirmation"), Toast.LENGTH_LONG).show();
         }
         if (!ByeDpi.supported(this)) aiRows.removeIf(one -> one.setting.id.equals("byedpi"));
-        aiDanger(0);
-    }
-
-    /** Asks about each dangerous change on its own, then writes. */
-    private void aiDanger(int from) {
-        for (int i = from; i < aiRows.size(); i++) {
-            AiApply.Row one = aiRows.get(i);
-            if (!one.setting.danger) continue;
-            final int next = i + 1;
-            String words = AiApply.label(one.setting, one.before) + " → " + AiApply.label(one.setting, one.after)
-                    + "\n\n" + one.setting.warning;
-            if (one.setting.id.equals("byedpi") && Boolean.TRUE.equals(one.after)
-                    && !ByeDpi.up(this) && ByeDpi.otherVpn(this)) {
-                words += "\nСейчас работает другой VPN: он отключится.";
-            }
-            new Sheet(this).setTitle(one.setting.title).setMessage(words)
-                    .setPositiveButton("Изменить", (d, w) -> {
-                        aiConfirmed.add(one.setting.id);
-                        aiDanger(next);
-                    })
-                    .setNegativeButton("Пропустить", (d, w) -> aiDanger(next))
-                    .show();
-            return;
-        }
         if (aiConfirmed.contains("byedpi")
                 && aiRows.stream().anyMatch(o -> o.setting.id.equals("byedpi") && Boolean.TRUE.equals(o.after))) {
             Intent allow = android.net.VpnService.prepare(this);
@@ -2101,25 +2098,33 @@ public final class SettingsActivity extends Activity {
 
     private void aiWrite() {
         if (aiRows == null) return;
-        String record = AiApply.apply(aiRows, aiConfirmed, Ai.store(this), getPackageName());
+        java.util.List<AiApply.Row> wanted = aiRows;
         aiRows = null;
+        String record = AiApply.apply(wanted, aiConfirmed, Ai.store(this), getPackageName());
         Ai.rows = new java.util.ArrayList<>();
         if (record == null) {
-            Ai.message = "Ничего не изменено.";
-        } else {
-            java.util.List<Object> history = Ai.history(this);
-            history.add(record);
-            Ai.remember(this, history);
-            Ai.message = "Применено.";
-            Ai.typed = "";
-            java.util.List<String> ids = new java.util.ArrayList<>();
-            for (Object id : (java.util.List<?>) ((java.util.Map<?, ?>) AiJson.parse(record)).get("ids")) {
-                ids.add((String) id);
-            }
-            if (Ai.effects(this, ids)) Ai.restart = true;
+            Ai.say(false, Ai.t("Ничего не изменено: галочка у опасной настройки не стоит.",
+                    "Nothing changed: the box of the risky setting is not ticked."));
+            show(false);
+            return;
         }
-        Ai.say(false, Ai.message);
+        java.util.List<Object> history = Ai.history(this);
+        history.add(record);
+        Ai.remember(this, history);
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (Object id : (java.util.List<?>) ((java.util.Map<?, ?>) AiJson.parse(record)).get("ids")) {
+            ids.add((String) id);
+        }
+        StringBuilder done = new StringBuilder(Ai.t("Применено:", "Applied:"));
+        for (AiApply.Row one : wanted) {
+            if (!ids.contains(one.setting.id)) continue;
+            done.append("\n• ").append(Ai.t(one.setting.title, one.setting.titleEn)).append(": ").append(Ai.change(one));
+        }
+        Ai.say(false, done.toString());
+        Ai.applied = true;
+        boolean restart = Ai.effects(this, ids);
         show(false);
+        if (restart) aiRestart();
     }
 
     private void aiUndo() {
@@ -2132,11 +2137,19 @@ public final class SettingsActivity extends Activity {
         }
         java.util.List<String> ids = AiApply.undo((String) history.remove(history.size() - 1), Ai.store(this));
         Ai.remember(this, history);
-        Ai.message = "Вернул, как было.";
+        Ai.applied = false;
         Ai.rows = new java.util.ArrayList<>();
-        Ai.restart = Ai.effects(this, ids);
-        Ai.say(false, Ai.message);
+        Ai.say(false, Ai.t("Вернул, как было.", "Put back as it was."));
+        boolean restart = Ai.effects(this, ids);
         show(false);
+        if (restart) aiRestart();
+    }
+
+    private void aiRestart() {
+        new Sheet(this).setTitle(Ai.t("Перезапустить YouTube?", "Restart YouTube?"))
+                .setMessage(Ai.t("Изменение заработает после перезапуска.", "The change needs a restart."))
+                .setPositiveButton(Ai.t("Перезапустить", "Restart"), (d, w) -> restart())
+                .setNegativeButton(Ai.t("Позже", "Later"), null).show();
     }
 
     // ---------------------------------------------------------------- pieces

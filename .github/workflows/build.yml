@@ -37,10 +37,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tests"
           javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/ByeDpiPlan.java tests/cat/kitsune/tube/ByeDpiTest.java
           java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
-          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/AiCore.java mod/cat/kitsune/tube/AiApply.java tests/cat/kitsune/tube/AiTest.java
+          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/AiCore.java mod/cat/kitsune/tube/AiApply.java mod/cat/kitsune/tube/AiServer.java tests/cat/kitsune/tube/AiTest.java
           java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AiTest
-          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/AiCore.java mod/cat/kitsune/tube/AiApply.java mod/cat/kitsune/tube/AiDemo.java tests/cat/kitsune/tube/AiDemoTest.java
-          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AiDemoTest
 
       - name: Native libraries from the cache
         id: native
@@ -90,12 +88,10 @@ jobs:
           grep -q "cat.kitsune.tube.ByeDpiService" "$RUNNER_TEMP/manifest.txt"
           grep -q "android.permission.BIND_VPN_SERVICE" "$RUNNER_TEMP/manifest.txt"
           grep "extractNativeLibs" "$RUNNER_TEMP/manifest.txt"
-          grep -q "com.termux.permission.RUN_COMMAND" "$RUNNER_TEMP/manifest.txt"
           grep -q "cat.kitsune.tube.PluginActivity" "$RUNNER_TEMP/manifest.txt"
           grep -q 'pathPattern.*kplugin' "$RUNNER_TEMP/manifest.txt"
           grep -B2 -A14 "PluginActivity" "$RUNNER_TEMP/manifest.txt"
           unzip -l "$apk" | grep -q "assets/kitsutube/ai_settings.json"
-          test "$(unzip -l "$apk" | grep -c "\.gguf")" = 0
 
       - uses: actions/upload-artifact@v4
         with:

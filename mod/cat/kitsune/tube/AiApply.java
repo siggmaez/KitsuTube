@@ -79,12 +79,40 @@ final class AiApply {
     }
 
     static String label(AiCore.Setting s, Object value) {
-        if (s.type.equals("bool")) return Boolean.TRUE.equals(value) ? "включить" : "выключить";
+        return label(s, value, true);
+    }
+
+    static String label(AiCore.Setting s, Object value, boolean russian) {
+        if (s.type.equals("bool")) {
+            return Boolean.TRUE.equals(value) ? russian ? "включить" : "on" : russian ? "выключить" : "off";
+        }
         if (s.type.equals("enum")) {
             AiCore.Value v = s.value(value);
-            return v == null ? "свой цвет" : v.ru;
+            return v == null ? russian ? "свой цвет" : "custom colour" : russian ? v.ru : v.en;
         }
         return value + s.unit;
+    }
+
+    /** "Убрать Shorts совсем": every place it is written to. The settings screen uses it too. */
+    static List<Object[]> shortsGone(Object on) {
+        List<Object[]> out = new ArrayList<>();
+        out.add(new Object[] {MOD, "no_shorts", on});
+        out.add(new Object[] {MOD, "hide_shorts", on});
+        for (String where : SHORTS) out.add(new Object[] {PATCHES, "morphe_hide_shorts_" + where, on});
+        out.add(new Object[] {PATCHES, "morphe_disable_shorts_resuming_on_startup", on});
+        return out;
+    }
+
+    /** "Настройки вместо профиля", likewise. */
+    static List<Object[]> hideYou(Object on) {
+        List<Object[]> out = new ArrayList<>();
+        out.add(new Object[] {MOD, "hide_you", on});
+        out.add(new Object[] {PATCHES, "morphe_show_settings_button", on});
+        return out;
+    }
+
+    static void write(List<Object[]> writes, Store store) {
+        for (Object[] w : writes) store.put((String) w[0], (String) w[1], w[2]);
     }
 
     /** Every place this setting is written to, with the value each gets. */
@@ -93,12 +121,8 @@ final class AiApply {
         Object stored = s.type.equals("enum") ? (Object) s.value(value).number
                 : s.type.equals("int") ? (Object) ((Long) value).intValue() : value;
         for (String key : s.keys) out.add(new Object[] {s.store, key, stored});
-        if (s.writer.equals("shorts_gone")) {
-            out.add(new Object[] {MOD, "hide_shorts", value});
-            for (String where : SHORTS) out.add(new Object[] {PATCHES, "morphe_hide_shorts_" + where, value});
-            out.add(new Object[] {PATCHES, "morphe_disable_shorts_resuming_on_startup", value});
-        }
-        if (s.writer.equals("hide_you")) out.add(new Object[] {PATCHES, "morphe_show_settings_button", value});
+        if (s.writer.equals("shorts_gone")) out.addAll(shortsGone(value));
+        if (s.writer.equals("hide_you")) out.addAll(hideYou(value));
         if (s.id.equals("download_button")) {
             out.add(new Object[] {PATCHES, "morphe_external_downloader_name", ownPackage});
         }

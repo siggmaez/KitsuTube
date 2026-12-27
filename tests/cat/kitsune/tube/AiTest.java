@@ -1,9 +1,10 @@
 /*
- * KitsuTube (GPL-3.0). The assistant's tests: the same as the Python version (tests/ai/golden.json),
- * and writing the settings. Run from the repository's folder.
+ * KitsuTube (GPL-3.0). The assistant's tests: the server's answers and writing the settings. Run from the repository's folder.
  */
 package cat.kitsune.tube;
 
+import java.io.BufferedReader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -34,51 +35,113 @@ public final class AiTest {
 
     public static void main(String[] args) throws Exception {
         AiCore core = new AiCore(read("assistant/settings.json"));
-        Map<?, ?> golden = (Map<?, ?>) AiJson.parse(read("tests/ai/golden.json"));
-        parity(core, golden);
+        validating(core);
+        server(core);
         applying(core);
         System.out.println("assistant: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
 
-    @SuppressWarnings("unchecked")
-    private static void parity(AiCore core, Map<?, ?> golden) {
-        check("system prompt", golden.get("system"), AiCore.SYSTEM);
-        Map<String, Object> state = (Map<String, Object>) golden.get("state");
-        for (Object one : (List<?>) golden.get("searches")) {
-            Map<?, ?> g = (Map<?, ?>) one;
-            String phrase = AiCore.cut((String) g.get("phrase"));
-            List<String> found = core.search(phrase);
-            check("found for " + phrase, g.get("found"), found);
-            List<String> offered = (List<String>) g.get("found");
-            check("prompt for " + phrase, g.get("prompt"), core.userPrompt(phrase, offered, state));
-            check("schema for " + phrase, g.get("schema"), AiJson.write(core.jsonSchema(offered)));
+    /** The model's text is taken only when every key, type, range and choice is right. */
+    private static void validating(AiCore core) {
+        for (String good : new String[] {"{\"changes\":[{\"key\":\"snow\",\"value\":true}]}",
+                "{\"changes\":[{\"key\":\"snow_speed\",\"value\":250},{\"key\":\"theme\",\"value\":\"dark\"}]}",
+                "{\"clarify\":\"Что именно?\"}", "{\"none\":true}"}) {
+            check("taken: " + good, true, takes(core, good));
         }
-        List<String> offered = (List<String>) golden.get("offered");
-        for (Object one : (List<?>) golden.get("answers")) {
-            Map<?, ?> g = (Map<?, ?>) one;
-            boolean ok = true;
-            try {
-                core.validate((String) g.get("text"), offered);
-            } catch (IllegalArgumentException bad) {
-                ok = false;
-            }
-            check("answer " + g.get("text"), g.get("ok"), ok);
+        String snow = "{\"key\":\"snow\",\"value\":true}";
+        for (String bad : new String[] {
+                "{\"changes\":[{\"key\":\"pin\",\"value\":true}]}",
+                "{\"changes\":[{\"key\":\"snow\",\"value\":true,\"extra\":1}]}",
+                "{\"changes\":[" + snow + "],\"extra\":1}",
+                "{\"changes\":[{\"key\":\"snow\",\"value\":\"true\"}]}",
+                "{\"changes\":[{\"key\":\"snow\",\"value\":1}]}",
+                "{\"changes\":[{\"key\":\"snow_speed\",\"value\":251}]}",
+                "{\"changes\":[{\"key\":\"snow_speed\",\"value\":29}]}",
+                "{\"changes\":[{\"key\":\"snow_speed\",\"value\":100.5}]}",
+                "{\"changes\":[{\"key\":\"theme\",\"value\":2}]}",
+                "{\"changes\":[{\"key\":\"theme\",\"value\":\"pink\"}]}",
+                "{\"changes\":[" + snow + "," + snow + "]}",
+                "{\"changes\":[" + snow + ",{\"key\":\"pin\",\"value\":true}]}",
+                "{\"changes\":[]}", "{\"none\":false}", "[]", "nonsense"}) {
+            check("refused: " + bad, false, takes(core, bad));
         }
-        check("an unusable answer asks again", AiCore.UNCLEAR,
-                core.answer("{\"changes\":[{\"key\":\"pin\",\"value\":1}]}", offered).clarify);
-        for (Object one : (List<?>) golden.get("plans")) {
-            Map<?, ?> g = (Map<?, ?>) one;
-            List<AiCore.Change> changes = new ArrayList<>();
-            for (Object each : (List<?>) g.get("changes")) {
-                Map<?, ?> c = (Map<?, ?>) each;
-                changes.add(new AiCore.Change((String) c.get("key"), c.get("value")));
-            }
-            List<Object> got = new ArrayList<>();
-            for (AiApply.Row row : AiApply.plan(core, (Map<String, Object>) g.get("state"), changes)) {
-                got.add(Arrays.asList(row.setting.id, row.before, row.after));
-            }
-            check("plan " + g.get("changes"), g.get("planned"), got);
+    }
+
+    private static boolean takes(AiCore core, String text) {
+        try {
+            core.validate(text, null);
+            return true;
+        } catch (IllegalArgumentException bad) {
+            return false;
+        }
+    }
+
+    /** The result line of the stream, or the reason there is none. */
+    private static String stream(String text) {
+        try {
+            return AiServer.result(new BufferedReader(new StringReader(text)), Long.MAX_VALUE);
+        } catch (AiServer.Failure failure) {
+            return failure.why.name();
+        } catch (java.io.IOException impossible) {
+            return "IO";
+        }
+    }
+
+    private static String first(int code, String body) {
+        try {
+            return String.valueOf(AiServer.eventId(code, body));
+        } catch (AiServer.Failure failure) {
+            return failure.why.name();
+        }
+    }
+
+    private static String reply(AiCore core, String data) {
+        try {
+            AiServer.Reply r = AiServer.reply(core, data);
+            if (r.chat != null) return "chat " + r.chat;
+            if (r.error != null) return "error " + r.error;
+            if (r.answer.none) return "none";
+            if (r.answer.clarify != null) return "clarify " + r.answer.clarify;
+            return "changes " + r.answer.changes.size();
+        } catch (IllegalArgumentException bad) {
+            return "refused";
+        }
+    }
+
+    private static void server(AiCore core) {
+        String line = "[{\"changes\": [{\"key\": \"snow\", \"value\": true}]}]";
+        check("the server's stream", line, stream("event: complete\ndata: " + line + "\n\n"));
+        check("heartbeats are passed over", line,
+                stream("event: heartbeat\ndata: null\n\nevent: heartbeat\ndata: null\n\n"
+                        + "event: complete\ndata: " + line + "\n"));
+        check("an error event", "BROKEN", stream("event: error\ndata: null\n"));
+        check("a stream cut short", "BROKEN", stream("event: heartbeat\ndata: null\n"));
+
+        check("the id", "abc123", first(200, "{\"event_id\":\"abc123\"}"));
+        check("a page means waking", "null", first(200, "<!DOCTYPE html><html></html>"));
+        check("so does 5xx", "null", first(503, "{\"detail\":\"x\"}"));
+        check("a refusal does not", "REFUSED", first(400, "{\"detail\":\"x\"}"));
+        check("an id is not a path", "REFUSED", first(200, "{\"event_id\":\"../x\"}"));
+
+        check("changes", "changes 1", reply(core, line));
+        check("talk", "chat Привет", reply(core, "[{\"chat\":\"Привет\"}]"));
+        check("error", "error занят", reply(core, "[{\"error\":\"занят\"}]"));
+        check("none", "none", reply(core, "[{\"none\":true}]"));
+        check("clarify", "clarify Что?", reply(core, "[{\"clarify\":\"Что?\"}]"));
+        check("talk with a change in it", "refused",
+                reply(core, "[{\"chat\":\"ок\",\"changes\":[{\"key\":\"snow\",\"value\":true}]}]"));
+        check("talk that is not text", "refused", reply(core, "[{\"chat\":5}]"));
+        check("one bad change refuses all", "refused", reply(core,
+                "[{\"changes\":[{\"key\":\"snow\",\"value\":true},{\"key\":\"cat\",\"value\":3}]}]"));
+        check("not a list", "refused", reply(core, "{\"none\":true}"));
+
+        check("the request", "{\"data\":[\"включи снег\",\"{\\\"snow\\\":false}\"]}",
+                AiServer.body("включи снег", AiJson.object("snow", false)));
+        check("https", "https://a.example/x", AiServer.address(" https://a.example/x/ "));
+        for (String bad : new String[] {"http://a.example", "a.example", "https://", "https://u:p@a.example",
+                "https://a.example/?k=1"}) {
+            check("not an address: " + bad, null, AiServer.address(bad));
         }
     }
 
@@ -124,6 +187,13 @@ public final class AiTest {
         check("every key of a patch", false, store.saved.get("morphe_prefs/morphe_hide_player_popup_ads"));
         check("undo names the settings", 5, AiApply.undo(record, store).size());
         check("undo leaves things as they were", was, store.saved);
+
+        List<AiApply.Row> needs = rows(core, store, "wave_length", "dense");
+        check("nothing to do is said so", 0, rows(core, store, "no_ads", true).size());
+        check("a switch that is on already is not listed", 1, needs.size());
+        store.put("kitsutube", "wave", false);
+        check("one that is off is", 2, rows(core, store, "wave_length", "dense").size());
+        store.put("kitsutube", "wave", null);
 
         record = AiApply.apply(rows(core, store, "hide_you", true, "download_button", false), none, store, "own.package");
         check("settings button with the tab", true, store.saved.get("morphe_prefs/morphe_show_settings_button"));
