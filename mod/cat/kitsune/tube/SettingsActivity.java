@@ -258,7 +258,7 @@ public final class SettingsActivity extends Activity {
         ImageView prize = new ImageView(this);
         prize.setImageBitmap(Badges.picture(this, Badges.index("player")));
         prize.setLayoutParams(new LinearLayout.LayoutParams(px(40), px(40)));
-        LinearLayout button = (LinearLayout) row("play", "Шахматы Mittens", "Получить бейджик", prize,
+        LinearLayout button = (LinearLayout) row("play", "Шахматы Mittens", "Бейджик · до 10 января", prize,
                 () -> confirmed(() -> Game.open(this)));
         button.setMinimumHeight(px(92));
         ImageView cat = (ImageView) button.getChildAt(0);
@@ -290,7 +290,7 @@ public final class SettingsActivity extends Activity {
             tiles(tile("palette", "Оформление", Style.NAMES[Style.get(this)], () -> open(LOOK)),
                     tile("download", "Скачивание", "Качество и FPS", () -> open(DOWNLOADS)));
         }
-        group(chess());
+        if (!Game.over()) group(chess());
         java.util.List<Plugins.Shared> extra = Plugins.menuItems();
         if (!extra.isEmpty()) {
             section("От плагинов");
@@ -1220,7 +1220,10 @@ public final class SettingsActivity extends Activity {
             ImageView picture = new ImageView(this);
             picture.setImageBitmap(Badges.picture(this, i));
             picture.setLayoutParams(new LinearLayout.LayoutParams(px(44), px(44)));
-            kinds[i] = row("star", Badges.TITLES[i], Badges.ABOUT[i], picture, null);
+            kinds[i] = row("star", Badges.TITLES[i],
+                    Badges.KINDS[i].equals("player") && Game.over()
+                            ? "Мини-игра закончилась 10 января. Бейджик остался у тех, кто успел"
+                            : Badges.ABOUT[i], picture, null);
         }
         group(kinds);
         note("Значки выдаёт создатель по юзернейму канала (@имя). Приложение раз в полчаса берёт общий список "

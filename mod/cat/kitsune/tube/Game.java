@@ -169,7 +169,17 @@ final class Game extends View {
         else post(this::askName);
     }
 
+    /** The game is a New Year event: its last day is 10 January 2027, by the phone's own clock. */
+    static boolean over() {
+        return !java.time.LocalDate.now().isBefore(java.time.LocalDate.of(2027, 1, 11));
+    }
+
     static void open(Context c) {
+        if (over()) {
+            android.widget.Toast.makeText(c, "Мини-игра закончилась 10 января",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         Dialog window = new Dialog(c, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         window.setContentView(new Game(c, window));
         if (window.getWindow() != null) {
