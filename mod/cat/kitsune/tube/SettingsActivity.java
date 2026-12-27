@@ -33,7 +33,8 @@ public final class SettingsActivity extends Activity {
             NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30,
             ALL_BADGES = 31, BYEDPI = 32, AI = 33;
     private Plugins.Shared pluginItem;
-    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3, ALLOW_AI_VPN = 5;
+    private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3, ALLOW_AI_VPN = 5,
+            PICK_FONT = 6, PICK_EMOJI = 7, PICK_STYLE = 8;
     private static final String VERSION = Updates.VERSION;
 
     private int where = HOME;
@@ -303,11 +304,12 @@ public final class SettingsActivity extends Activity {
     private void look() {
         back("Оформление");
         section("Стиль");
-        group(go("style", "Стиль интерфейса", Style.NAMES[Style.get(this)], DESIGN),
+        group(go("style", "Стиль интерфейса",
+                        Looks.current(this) != null ? Looks.current(this).name : Style.NAMES[Style.get(this)], DESIGN),
                 go("contrast", "Тема", Style.THEME_NAMES[Style.themeChoice(this)]
                         + (Style.amoled(this) ? " · AMOLED" : ""), THEME),
                 go("colors", "Акцент и цвета", Style.ACCENT_NAMES[Style.accentChoice(this)], ACCENT),
-                go("font", "Шрифт", Style.FONT_NAMES[Style.fontChoice(this)], FONT));
+                go("font", "Шрифт и эмодзи", Letters.label(this), FONT));
         section("Что показывать");
         group(go("tune", "Скрыть элементы", "Кнопки, стримы, посты, просмотры, лайки, описание", HIDE),
                 go("tune", "Субтитры", Subtitles.NAMES[Subtitles.choice(this)], SUBS));
@@ -344,6 +346,68 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < Style.NAMES.length; i++) {
             column.addView(preview(i), gap(-1, -2, 8));
         }
+        section("Свои стили");
+        CustomStyle now = Looks.current(this);
+        java.util.List<View> rows = new java.util.ArrayList<>();
+        for (Looks.Saved saved : Looks.list(this)) {
+            View row = option("palette", saved.style.name, "на основе " + Style.NAMES[saved.style.base],
+                    now != null && now.name.equals(saved.style.name), () -> {
+                        Looks.use(this, saved);
+                        show(false);
+                    });
+            row.setOnLongClickListener(v -> {
+                forget("стиль «" + saved.style.name + "»", () -> Looks.remove(this, saved.file));
+                return true;
+            });
+            rows.add(row);
+        }
+        rows.add(row("download", "Добавить стиль из файла", "Файл .kstyle", null, () -> pick(PICK_STYLE)));
+        rows.add(web("info", "Как сделать свой стиль", "Руководство и примеры на GitHub", GUIDE));
+        group(rows.toArray(new View[0]));
+        note("Долгое нажатие на свой стиль удаляет его.");
+    }
+
+    private static final String GUIDE =
+            "https://github.com/siggmaez/KitsuTube/blob/claude/kitsu-ai-server/docs/CUSTOMIZE.md";
+
+    private void pick(int request) {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), request);
+    }
+
+    private void forget(String what, Runnable remove) {
+        new Sheet(this)
+                .setTitle("Удалить " + what + "?")
+                .setPositiveButton("Удалить", (d, w) -> {
+                    remove.run();
+                    show(false);
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    /** Copying a font takes a moment, so it is done aside. */
+    private void imported(int request, android.net.Uri from) {
+        new Thread(() -> {
+            String trouble = null;
+            try {
+                if (request == PICK_STYLE) {
+                    Looks.use(this, Looks.add(this, from));
+                } else if (request == PICK_FONT) {
+                    Letters.choose(this, Letters.add(this, from, Letters.TEXT));
+                } else {
+                    Style.prefs(this).edit()
+                            .putString("emoji_font", "file:" + Letters.add(this, from, Letters.EMOJI)).apply();
+                }
+            } catch (Exception failure) {
+                trouble = failure.getMessage() == null ? "Не получилось прочитать файл" : failure.getMessage();
+            }
+            String said = trouble;
+            runOnUiThread(() -> {
+                if (said != null) Toast.makeText(this, said, Toast.LENGTH_LONG).show();
+                else if (!isFinishing() && !isDestroyed()) show(false);
+            });
+        }).start();
     }
 
     private void theme() {
@@ -438,17 +502,68 @@ public final class SettingsActivity extends Activity {
     }
 
     private void font() {
-        back("Шрифт");
-        section("Для экранов мода и подписей нижней панели");
-        View[] rows = new View[Style.FONT_NAMES.length];
-        for (int i = 0; i < rows.length; i++) {
+        back("Шрифт и эмодзи");
+        section("Предпросмотр");
+        TextView sample = text("", 20, false, Style.ink(this));
+        sample.setText(Letters.emojify("Съешь ещё этих булок. 0123 😀 🔥 ❤️ 👍 🦊 🎉", Letters.emoji(this)));
+        sample.setPadding(px(16), px(14), px(16), px(14));
+        group(sample);
+
+        section("Шрифт");
+        java.io.File own = Letters.chosen(this);
+        java.util.List<View> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < Style.FONT_NAMES.length; i++) {
             final int choice = i;
-            rows[i] = option("font", Style.FONT_NAMES[i], null, Style.fontChoice(this) == i, () -> {
+            rows.add(option("font", Style.FONT_NAMES[i], null, own == null && Style.fontChoice(this) == i, () -> {
                 Style.put(this, "font", choice);
+                Style.prefs(this).edit().remove("font_file").apply();
+                show(false);
+            }));
+        }
+        for (java.io.File file : Letters.list(this, Letters.TEXT)) {
+            View row = option("font", Letters.title(file), "Свой шрифт", file.equals(own), () -> {
+                Letters.choose(this, file.getName());
                 show(false);
             });
+            row.setOnLongClickListener(v -> {
+                forget("шрифт «" + Letters.title(file) + "»", file::delete);
+                return true;
+            });
+            rows.add(row);
         }
-        group(rows);
+        rows.add(row("download", "Добавить шрифт", "TTF, OTF, TTC или WOFF", null, () -> pick(PICK_FONT)));
+        group(rows.toArray(new View[0]));
+
+        section("Эмодзи");
+        String chosen = Letters.emojiKey(this);
+        rows = new java.util.ArrayList<>();
+        for (int i = 0; i < Letters.EMOJI_NAMES.length; i++) {
+            final String key = Letters.EMOJI_KEYS[i];
+            rows.add(option("star", Letters.EMOJI_NAMES[i], null, chosen.equals(key), () -> emojiFont(key)));
+        }
+        for (java.io.File file : Letters.list(this, Letters.EMOJI)) {
+            String key = "file:" + file.getName();
+            View row = option("star", Letters.title(file), "Свои эмодзи", chosen.equals(key), () -> emojiFont(key));
+            row.setOnLongClickListener(v -> {
+                forget("эмодзи «" + Letters.title(file) + "»", () -> {
+                    file.delete();
+                    if (chosen.equals(key)) Style.prefs(this).edit().remove("emoji_font").apply();
+                });
+                return true;
+            });
+            rows.add(row);
+        }
+        rows.add(row("download", "Добавить эмодзи из файла", "Цветной шрифт TTF, OTF или TTC", null,
+                () -> pick(PICK_EMOJI)));
+        rows.add(web("info", "Про шрифты и эмодзи", "Руководство на GitHub", GUIDE));
+        group(rows.toArray(new View[0]));
+        note("Действует на YouTube после перезапуска. Поле, где вы печатаете, и часть кнопок могут остаться "
+                + "с системными эмодзи. Долгое нажатие на свой файл удаляет его.");
+    }
+
+    private void emojiFont(String key) {
+        Style.prefs(this).edit().putString("emoji_font", key).apply();
+        show(false);
     }
 
     private void downloads() {
@@ -489,8 +604,8 @@ public final class SettingsActivity extends Activity {
                 web("star", "SponsorBlock", "База рекламных вставок, CC BY-NC-SA 4.0", "https://sponsor.ajay.app"),
                 web("download", "NewPipeExtractor", "Получение потоков, GPL-3.0",
                         "https://github.com/TeamNewPipe/NewPipeExtractor"),
-                web("palette", "liquidglass", "Оптика стекла, MIT, Yassine Bouane",
-                        "https://github.com/ybouane/liquidglass"),
+                web("palette", "Liquid Glass JS", "Оптика стекла, MIT, Armagan Amcalar",
+                        "https://github.com/dashersw/liquid-glass-js"),
                 web("star", "Значки Material Symbols", "Google, Apache 2.0",
                         "https://github.com/google/material-design-icons"));
         // the patches' licence asks for their notice to reach the person who uses the app, word for word
@@ -1867,6 +1982,10 @@ public final class SettingsActivity extends Activity {
             return;
         }
         if (result != RESULT_OK || data == null) return;
+        if (request == PICK_FONT || request == PICK_EMOJI || request == PICK_STYLE) {
+            imported(request, data.getData());
+            return;
+        }
         if (request == PICK_PLUGIN) {
             picked(data.getData());
             return;
@@ -2184,7 +2303,7 @@ public final class SettingsActivity extends Activity {
 
     /** A style shown as itself: its page, a plate of its own and its mark. */
     private View preview(int style) {
-        boolean on = Style.get(this) == style;
+        boolean on = Style.get(this) == style && Looks.current(this) == null;
         FrameLayout stage = new FrameLayout(this);
         stage.setBackground(new Style.Page(this, style));
         stage.setPadding(px(8), px(8), px(8), px(8));
@@ -2214,6 +2333,7 @@ public final class SettingsActivity extends Activity {
         stage.addView(plate, new FrameLayout.LayoutParams(-1, -2));
         plate.setOnClickListener(v -> {
             Style.put(this, "style", style);
+            Looks.drop(this);
             show(false);
         });
         return stage;

@@ -184,15 +184,16 @@ public final class Badges {
             end = text.length();
         }
         SpannableStringBuilder with = decorate(Watch.context, text, start, end);
-        if (with == null) return StaticLayout.Builder.obtain(text, start, end, paint, width);
-        return StaticLayout.Builder.obtain(with, start, end + (with.length() - text.length()), paint, width);
+        CharSequence shown = Letters.emojify(with != null ? with : text);
+        if (shown == text) return StaticLayout.Builder.obtain(text, start, end, paint, width);
+        return StaticLayout.Builder.obtain(shown, start, end + (shown.length() - text.length()), paint, width);
     }
 
     /** Stands in for Layout.getDesiredWidth: the width of a text counts its badge too. */
     public static float getDesiredWidth(CharSequence text, TextPaint paint) {
         text = Plugins.text(text);
         SpannableStringBuilder with = text == null ? null : decorate(Watch.context, text, 0, text.length());
-        return android.text.Layout.getDesiredWidth(with != null ? with : text, paint);
+        return android.text.Layout.getDesiredWidth(Letters.emojify(with != null ? with : text), paint);
     }
 
     /** Stands in for StaticLayout.getDesiredWidth(text, start, end, paint). */
@@ -202,8 +203,9 @@ public final class Badges {
             end = text.length();
         }
         SpannableStringBuilder with = text == null ? null : decorate(Watch.context, text, start, end);
-        if (with == null) return android.text.Layout.getDesiredWidth(text, start, end, paint);
-        return android.text.Layout.getDesiredWidth(with, start, end + (with.length() - text.length()), paint);
+        CharSequence shown = Letters.emojify(with != null ? with : text);
+        if (shown == text) return android.text.Layout.getDesiredWidth(text, start, end, paint);
+        return android.text.Layout.getDesiredWidth(shown, start, end + (shown.length() - text.length()), paint);
     }
 
     /** Stands in for TextView.setText(CharSequence): the same text, with a badge after a name it knows. */
@@ -213,7 +215,7 @@ public final class Badges {
             SpannableStringBuilder with = decorate(view.getContext(), text, 0, text.length());
             if (with != null) text = with;
         }
-        view.setText(text);
+        view.setText(Letters.emojify(text));
     }
 
     private static boolean isHandle(char c) {

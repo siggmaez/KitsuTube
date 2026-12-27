@@ -1,0 +1,8 @@
+{
+  "name": "Океан",
+  "base": "glass",
+  "mark": "glass",
+  "corners": 16,
+  "light": { "page": "#EAF6FB", "card": "#FFFFFF", "accent": "#0B7BA8" },
+  "dark":  { "page": "#06141C", "card": "#0F2532", "accent": "#5CCBF2" }
+}

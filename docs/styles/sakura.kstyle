@@ -1,0 +1,9 @@
+{
+  "name": "Сакура",
+  "base": "material",
+  "mark": "pill",
+  "corners": 24,
+  "roundness": 1.5,
+  "light": { "page": "#FFF3F6", "card": "#FFFFFF", "text": "#3A1622", "accent": "#D6336C" },
+  "dark":  { "page": "#1C0F14", "card": "#2A1820", "text": "#FFE3EC", "accent": "#FF8FB1" }
+}

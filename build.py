@@ -76,6 +76,12 @@ DOWNLOADS = {
                      "8f4f93d08cb37130ecb0bc69d376d7d27c36ff04ddb1bb27430b06caa9fa062e"),
     "jzlib.jar": (MAVEN + "com/jcraft/jzlib/1.1.3/jzlib-1.1.3.jar",
                   "89b1360f407381bf61fde411019d8cbd009ebb10cff715f3669017a031027560"),
+    # the emoji fonts offered in the settings; "git:" is the file's id in its repository
+    "emoji-noto.ttf": ("https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/fonts/NotoColorEmoji.ttf",
+                       "git:d71fc7ac3febadb6256123e8fb7c474a38e997bd"),
+    "emoji-mono.ttf": ("https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/"
+                       "ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf", "git:c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a"),
+    "emoji-twemoji.ttf": (GH + "mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf", None),
     "arsclib.jar": (MAVEN + "io/github/reandroid/ARSCLib/1.4.0/ARSCLib-1.4.0.jar",
                     "0cc95b160ba4c731a5cadb455f32b79f4e64b4160bc5ec3e5183ea3676b385ce"),
 }
@@ -127,7 +133,12 @@ def tool(name):
         os.makedirs(TOOLS, exist_ok=True)
         urllib.request.urlretrieve(url, path + ".part")
         os.replace(path + ".part", path)
-    if wanted and sha256(path) != wanted:
+    if wanted and wanted.startswith("git:"):
+        with open(path, "rb") as handle:
+            data = handle.read()
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != wanted[4:]:
+            sys.exit("%s is not the expected file; delete it and try again" % path)
+    elif wanted and sha256(path) != wanted:
         sys.exit("%s does not have the expected SHA-256; delete it and try again" % path)
     return path
 
@@ -349,7 +360,11 @@ def layer(sdk, base_path):
     changed.update(native_libs())
     changed["classes%d.dex" % number] = mod_dex(sdk)
     changed["assets/kitsutube/extractor.jar"] = extractor_jar(sdk)
+    say("twemoji sha256 " + sha256(tool("emoji-twemoji.ttf")))
     for name, source in (("assets/kitsutube/microg.apk", tool("microg.apk")),
+                         ("assets/kitsutube/emoji/noto.ttf", tool("emoji-noto.ttf")),
+                         ("assets/kitsutube/emoji/twemoji.ttf", tool("emoji-twemoji.ttf")),
+                         ("assets/kitsutube/emoji/mono.ttf", tool("emoji-mono.ttf")),
                          ("assets/kitsutube/ai_settings.json", os.path.join(ROOT, "assistant", "settings.json")),
                          ("res/kitsutube/foreground.png", os.path.join(ROOT, "art", "foreground.png")),
                          ("res/kitsutube/background.png", os.path.join(ROOT, "art", "background.png")),

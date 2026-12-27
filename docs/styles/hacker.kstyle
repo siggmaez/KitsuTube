@@ -1,0 +1,8 @@
+{
+  "name": "Янтарный терминал",
+  "base": "terminal",
+  "mark": "brackets",
+  "roundness": 0,
+  "light": { "accent": "#8A5A00" },
+  "dark":  { "page": "#0A0700", "card": "#140F02", "text": "#FFE2A8", "accent": "#FFB000" }
+}

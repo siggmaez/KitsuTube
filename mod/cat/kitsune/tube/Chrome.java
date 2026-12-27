@@ -71,6 +71,7 @@ final class Chrome {
         Context c = root.getContext();
         int look = java.util.Objects.hash(style, dark, Style.accentChoice(c), Style.seed(c, Style.accentChoice(c)),
                 Style.fontChoice(c), Style.amoled(c), Style.prefs(c).getInt("page_light", 0),
+                String.valueOf(Letters.chosen(c)), Looks.signature(c),
                 Style.prefs(c).getInt("page_dark", 0));
         Integer dressed = seen.get(container);
         if (dressed == null || dressed != look || toned == null) {
@@ -83,7 +84,7 @@ final class Chrome {
         clear(bar, 3);
         added(root, bar);
         tabs(bar, style);
-        if (Style.fontChoice(c) != 0 || style == Style.TERMINAL) letters(bar, c);
+        if (Style.fontChoice(c) != 0 || Letters.chosen(c) != null || style == Style.TERMINAL) letters(bar, c);
         shorten(bar);
         if (style == Style.GLASS && container.getBackground() instanceof Glass) settle(container, bar);
         underlap(root, container.getHeight(), style == Style.GLASS && Glass.supported());
@@ -424,7 +425,7 @@ final class Chrome {
             paint.reset();
             paint.setAntiAlias(true);
             paint.setStyle(Paint.Style.FILL);
-            switch (style) {
+            switch (Looks.mark(context, style)) {
                 case Style.GLASS: glass(canvas, night, grow); break;
                 case Style.NEUMO:
                     // a soft dimple, round

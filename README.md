@@ -385,6 +385,11 @@ python build.py путь/к/youtube-21.35.448.apk
   людей в сутки. Если не работает, пришлите отчёт «Проверить доступ» в [t.me/kitsumods](https://t.me/kitsumods).
 - KitsuStore видит версию YouTube (21.35.448), а не мода, поэтому ставьте обновление кнопкой переустановки.
 
+## 🎨 Свои шрифты, эмодзи и стили
+
+Мод принимает шрифты TTF, OTF, TTC и WOFF, шрифты эмодзи и собственные стили `.kstyle`.
+Подробно: [docs/CUSTOMIZE.md](docs/CUSTOMIZE.md).
+
 ## 🙏 Благодарности
 
 [Morphe](https://github.com/MorpheApp/morphe-patches), [MicroG-RE](https://github.com/MorpheApp/MicroG-RE),

@@ -31,6 +31,9 @@ public final class Skin {
 
     private static ResourcesLoader loader;
     private static String family;
+    /** The person's own font file, which outranks the family. */
+    private static File ownFile;
+    private static Typeface own;
     /** What the running app was dressed with; see signature(). */
     static int applied;
 
@@ -38,7 +41,8 @@ public final class Skin {
     static int signature(Context c) {
         return java.util.Objects.hash(Style.get(c), Style.accentChoice(c), Style.seed(c, Style.accentChoice(c)),
                 Style.fontChoice(c), Style.amoled(c), Style.prefs(c).getInt("page_light", 0),
-                Style.prefs(c).getInt("page_dark", 0));
+                Style.prefs(c).getInt("page_dark", 0), String.valueOf(Letters.chosen(c)), Letters.emojiKey(c),
+                Looks.signature(c));
     }
 
     /** The light or dark theme chosen for YouTube; the system keeps it and redraws the app. */
@@ -54,6 +58,9 @@ public final class Skin {
         try {
             applied = signature(c);
             family = familyOf(c);
+            own = Letters.face(c);
+            ownFile = own == null ? null : Letters.chosen(c);
+            Letters.start(c);
             theme(c);
             literals(c);
             File file = new File(c.getFilesDir(), "kitsutube-skin.arsc");
@@ -61,7 +68,8 @@ public final class Skin {
                 out.write(table(c));
             }
             ResourcesProvider provider = ResourcesProvider.loadFromTable(
-                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), new Fonts(family));
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), new Fonts(
+                    ownFile != null ? ownFile.getPath() : family == null ? null : fontFile(family)));
             ResourcesLoader made = new ResourcesLoader();
             made.addProvider(provider);
             loader = made;
@@ -97,17 +105,17 @@ public final class Skin {
 
     /** Stands in for the font files the overlay names. */
     private static final class Fonts implements AssetsProvider {
-        private final String family;
+        private final String path;
 
-        Fonts(String family) {
-            this.family = family;
+        Fonts(String path) {
+            this.path = path;
         }
 
         @Override
-        public AssetFileDescriptor loadAssetFd(String path, int accessMode) {
-            if (family == null || !path.startsWith("res/kitsutube_font")) return null;
+        public AssetFileDescriptor loadAssetFd(String asked, int accessMode) {
+            if (path == null || !asked.startsWith("res/kitsutube_font")) return null;
             try {
-                ParcelFileDescriptor file = ParcelFileDescriptor.open(new File(fontFile(family)),
+                ParcelFileDescriptor file = ParcelFileDescriptor.open(new File(path),
                         ParcelFileDescriptor.MODE_READ_ONLY);
                 return new AssetFileDescriptor(file, 0, AssetFileDescriptor.UNKNOWN_LENGTH);
             } catch (IOException missing) {
@@ -119,9 +127,10 @@ public final class Skin {
     // Called by YouTube in place of Typeface.create; see tooling/Hook.java.
 
     public static Typeface create(String name, int style) {
-        if (family != null && (name == null || name.startsWith("sans-serif") || name.startsWith("roboto")
-                || name.startsWith("google-sans"))) {
-            return Typeface.create(family, style);
+        if (name == null || name.startsWith("sans-serif") || name.startsWith("roboto")
+                || name.startsWith("google-sans")) {
+            if (own != null) return Typeface.create(own, style);
+            if (family != null) return Typeface.create(family, style);
         }
         return Typeface.create(name, style);
     }
@@ -135,7 +144,9 @@ public final class Skin {
     }
 
     private static Typeface swap(Typeface base) {
-        if (family == null || base == Typeface.MONOSPACE || base == Typeface.SERIF) return base;
+        if (base == Typeface.MONOSPACE || base == Typeface.SERIF) return base;
+        if (own != null) return own;
+        if (family == null) return base;
         return Typeface.create(family, Typeface.NORMAL);
     }
 
@@ -228,6 +239,17 @@ public final class Skin {
                 t.text = c.getColor(dark ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900);
                 t.faint = c.getColor(dark ? android.R.color.system_neutral2_200 : android.R.color.system_neutral2_600);
         }
+        int page = Looks.colour(c, style, CustomStyle.PAGE);
+        int card = Looks.colour(c, style, CustomStyle.CARD);
+        int words = Looks.colour(c, style, CustomStyle.TEXT);
+        if (page != 0 && !ownPage) t.page = page;
+        if (style == Style.NEUMO) t.raised = t.page;
+        if (card != 0) t.raised = card;
+        if (words != 0) {
+            t.text = words;
+            t.faint = Style.mix(words, t.page, 0.35f);
+        }
+        if (page != 0 || card != 0) t.chip = Style.mix(t.page, t.text, 0.10f);
         boolean black = dark && Style.amoled(c);
         if (black) {
             t.page = 0xFF000000;
@@ -327,7 +349,8 @@ public final class Skin {
         Tone light = tone(c, Style.get(c), false);
         add(types, find(r, "yt_youtube_red", "color", own), TypedValue.TYPE_INT_COLOR_ARGB8, light.accent);
 
-        float scale = roundness(Style.get(c));
+        CustomStyle look = Looks.current(c);
+        float scale = look != null && look.roundness >= 0 ? look.roundness : roundness(Style.get(c));
         if (scale != 1f) {
             for (String name : RADII) {
                 int id = find(r, name, "dimen", own);
@@ -338,7 +361,7 @@ public final class Skin {
         }
 
         List<String> strings = new ArrayList<>();
-        if (family != null && fontFile(family) != null) {
+        if (ownFile != null || family != null && fontFile(family) != null) {
             strings.add("res/kitsutube_font.ttf");
             for (String weight : new String[] {"", "_black", "_bold", "_extrabold", "_light", "_medium", "_semibold"}) {
                 add(types, find(r, "youtube_sans" + weight, "font", own), TypedValue.TYPE_STRING, 0);

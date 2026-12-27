@@ -93,6 +93,8 @@ final class Style {
         int[] pages = night ? DARK_PAGES : LIGHT_PAGES;
         int chosen = pages[pick(c, night ? "page_dark" : "page_light", pages.length)];
         if (chosen != 0) return chosen;
+        int own = Looks.colour(c, style, CustomStyle.PAGE);
+        if (own != 0) return own;
         if (style == NEUMO) return night ? 0xFF23262B : 0xFFE6EAF0;
         if (style == TERMINAL) return night ? 0xFF050805 : 0xFFF3F7F1;
         if (style == DOTS) return night ? 0xFF0A0A0A : 0xFFF5F5F3;
@@ -105,14 +107,19 @@ final class Style {
         int[] pages = night ? DARK_PAGES : LIGHT_PAGES;
         if (night && amoled(c)) return 0xFF000000;
         int chosen = pages[pick(c, night ? "page_dark" : "page_light", pages.length)];
-        return chosen != 0 ? chosen : night ? 0xFF000000 : 0xFFF2F2F7;
+        if (chosen != 0) return chosen;
+        int own = Looks.colour(c, get(c), CustomStyle.PAGE);
+        return own != 0 ? own : night ? 0xFF000000 : 0xFFF2F2F7;
     }
 
     static int iosCard(Context c) {
-        return night(c) ? 0xFF1C1C1E : 0xFFFFFFFF;
+        int own = Looks.colour(c, get(c), CustomStyle.CARD);
+        return own != 0 ? own : night(c) ? 0xFF1C1C1E : 0xFFFFFFFF;
     }
 
     static int ink(Context c) {
+        int own = Looks.colour(c, get(c), CustomStyle.TEXT);
+        if (own != 0) return own;
         if (get(c) == TERMINAL) return night(c) ? 0xFFD6F5D6 : 0xFF10240F;
         return c.getColor(night(c) ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900);
     }
@@ -131,6 +138,8 @@ final class Style {
     static int accent(Context c, int style) {
         int choice = accentChoice(c);
         if (choice == 0) {
+            int own = Looks.colour(c, style, CustomStyle.ACCENT);
+            if (own != 0) return own;
             if (style == TERMINAL) return night(c) ? 0xFF3DF27A : 0xFF137A33;
             if (style == DOTS) return 0xFFD71921;
             return c.getColor(night(c) ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
@@ -145,7 +154,7 @@ final class Style {
 
     /** The tonal fill behind a selected thing. */
     static int container(Context c) {
-        if (accentChoice(c) == 0 && get(c) < TERMINAL) {
+        if (accentChoice(c) == 0 && get(c) < TERMINAL && Looks.colour(c, get(c), CustomStyle.ACCENT) == 0) {
             return c.getColor(night(c) ? android.R.color.system_accent2_700 : android.R.color.system_accent2_100);
         }
         return mix(accent(c), night(c) ? 0xFF121212 : 0xFFFFFFFF, night(c) ? 0.70f : 0.82f);
@@ -161,6 +170,8 @@ final class Style {
     }
 
     static Typeface font(Context c, boolean bold) {
+        Typeface own = Letters.face(c);
+        if (own != null) return Typeface.create(own, bold ? Typeface.BOLD : Typeface.NORMAL);
         int choice = fontChoice(c);
         if (choice == 0 && get(c) == TERMINAL) choice = 2;
         Typeface family = choice == 1 ? Typeface.SERIF : choice == 2 ? Typeface.MONOSPACE
@@ -232,6 +243,8 @@ final class Style {
                 a = Math.min(a, 8 * unit);
                 b = Math.min(b, 8 * unit);
             }
+            CustomStyle own = Looks.current(context);
+            if (own != null && own.base == style && own.corners >= 0) a = b = own.corners * unit;
             box.inset(unit / 2, unit / 2);
             shape.reset();
             shape.addRoundRect(box, new float[] {a, a, a, a, b, b, b, b}, android.graphics.Path.Direction.CW);
@@ -243,6 +256,8 @@ final class Style {
             else if (style == DOTS) fill = night ? 0xFF151515 : 0xFFFFFFFF;
             else fill = night && amoled(context) ? 0xFF0E0E0E
                     : context.getColor(night ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_10);
+            int card = Looks.colour(context, style, CustomStyle.CARD);
+            if (card != 0) fill = card;
             if (on && style == MATERIAL) fill = container(context);
             paint.setColor(fill);
             canvas.drawPath(shape, paint);
