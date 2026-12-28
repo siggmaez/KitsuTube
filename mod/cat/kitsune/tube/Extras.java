@@ -172,6 +172,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
         Updates.check(activity);
         Plugins.screen(activity);
         overlay(activity);
+        if (!locked) News.offer(activity);
     }
 
     private void overlay(Activity activity) {

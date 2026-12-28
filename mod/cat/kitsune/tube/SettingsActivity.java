@@ -51,6 +51,7 @@ public final class SettingsActivity extends Activity {
         super.onCreate(saved);
         if (getActionBar() != null) getActionBar().hide();
         where = saved != null ? saved.getInt("page") : getIntent().getIntExtra("page", HOME);
+        greeting = Greetings.pick(); // one per visit, not one per redraw
         show(false);
         // a file sent here from another app (see PluginActivity): asked about like a picked one
         if (saved == null && where == PLUGINS && getIntent().getData() != null) picked(getIntent().getData());
@@ -2064,14 +2065,38 @@ public final class SettingsActivity extends Activity {
     private static java.util.Set<String> aiConfirmed;
 
     /** The way into the assistant, above everything else. */
+    private String greeting;
+
     private void kitsuAi() {
         LinearLayout button = (LinearLayout) row("star", "Kitsu AI",
-                Ai.t("Настройки обычными словами и разговор", "Settings in plain words, and a chat"), null,
-                () -> open(AI));
+                greeting, null, () -> open(AI));
         button.setMinimumHeight(px(84));
         group(button);
         if (!ios()) button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080),
                 rounded(Style.accent(this) & 0x00FFFFFF | 0x40000000, 28), null));
+    }
+
+    /** Over an empty chat: a greeting in the middle of the screen. */
+    private void welcome() {
+        column.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        TextView hello = text(greeting, 28, false, Style.ink(this));
+        if (Letters.chosen(this) == null && Style.fontChoice(this) == 0 && Style.get(this) != Style.TERMINAL) {
+            hello.setTypeface(android.graphics.Typeface.SERIF);
+        }
+        hello.setGravity(Gravity.CENTER);
+        ImageView mark = new ImageView(this);
+        mark.setImageDrawable(new Glyph("star", Style.accent(this) | 0xFF000000));
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.VERTICAL);
+        line.setGravity(Gravity.CENTER);
+        line.addView(mark, new LinearLayout.LayoutParams(px(40), px(40)));
+        line.addView(hello, gap(-1, -2, 10));
+        TextView hint = text(Ai.t("Напишите, что поменять в настройках, или просто поболтаем",
+                "Tell me what to change in the settings, or just chat"), 14, false, Style.ink(this));
+        hint.setAlpha(0.6f);
+        hint.setGravity(Gravity.CENTER);
+        line.addView(hint, gap(-1, -2, 6));
+        column.addView(line, gap(-1, -2, 8));
     }
 
     /** "Kitsu AI" as a chat. The model only proposes: nothing changes until "Применить". */
@@ -2080,8 +2105,7 @@ public final class SettingsActivity extends Activity {
         Ai.changed = () -> {
             if (where == AI && !isFinishing() && !isDestroyed()) show(false);
         };
-        bubble(false, Ai.t("Привет! Я Кицу. Напишите, что поменять в настройках, или просто поболтаем.",
-                "Hi! I'm Kitsu. Tell me what to change in the settings, or just chat."));
+        if (Ai.chat.isEmpty() && !Ai.busy && Ai.rows.isEmpty()) welcome();
         for (Ai.Turn turn : Ai.chat) bubble(turn.mine, turn.words);
         if (Ai.busy) aiThinking();
         if (!Ai.rows.isEmpty()) aiCard();
