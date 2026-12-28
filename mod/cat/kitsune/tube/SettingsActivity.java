@@ -51,7 +51,11 @@ public final class SettingsActivity extends Activity {
         super.onCreate(saved);
         if (getActionBar() != null) getActionBar().hide();
         where = saved != null ? saved.getInt("page") : getIntent().getIntExtra("page", HOME);
-        greeting = Greetings.pick(); // one per visit, not one per redraw
+        greeting = Greetings.pick(Weather.line(this)); // one per visit, not one per redraw
+        Weather.refresh(this, () -> {
+            greeting = Greetings.pick(Weather.line(this));
+            if (where == HOME || where == AI && Ai.chat.isEmpty()) show(false);
+        });
         show(false);
         // a file sent here from another app (see PluginActivity): asked about like a picked one
         if (saved == null && where == PLUGINS && getIntent().getData() != null) picked(getIntent().getData());
@@ -366,6 +370,14 @@ public final class SettingsActivity extends Activity {
             slider("Сколько снега", "snow_amount", Snow.amount(this), 20, 250, "");
             slider("Скорость", "snow_speed", Snow.speed(this), 30, 250, "%");
         }
+        section("Приветствия Kitsu AI");
+        group(toggle("star", "Погода в приветствиях",
+                "Город определяет сервис wttr.in по IP-адресу. Время учитывается всегда", Weather.on(this),
+                on -> {
+                    Style.prefs(this).edit().putBoolean("weather", on).apply();
+                    greeting = Greetings.pick(Weather.line(this));
+                    show(false);
+                }));
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"),
@@ -2132,13 +2144,6 @@ public final class SettingsActivity extends Activity {
             column.addView(chips, gap(-1, -2, pair == 0 ? 16 : 8));
         }
         column.addView(aiInput(), gap(-1, -2, 8));
-
-        TextView other = text(Ai.t("Дополнительно: адрес сервера", "Advanced: server address"), 12, false,
-                Style.ink(this));
-        other.setAlpha(0.6f);
-        other.setPadding(px(16), px(18), px(16), px(8));
-        other.setOnClickListener(v -> aiAddress());
-        column.addView(other);
     }
 
     private View aiInput() {
@@ -2248,18 +2253,6 @@ public final class SettingsActivity extends Activity {
         }
         Ai.typed = "";
         Ai.ask(this, phrase);
-    }
-
-    private void aiAddress() {
-        typed(Ai.t("Адрес сервера (пусто — обычный)", "Server address (empty for the usual one)"),
-                Ai.address(this), false, words -> {
-                    if (!Ai.setAddress(this, words)) {
-                        Toast.makeText(this, Ai.t("Нужен адрес, начинающийся с https://",
-                                "An address starting with https:// is needed"), Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    Toast.makeText(this, Ai.address(this), Toast.LENGTH_LONG).show();
-                });
     }
 
     private android.graphics.drawable.Drawable rounded(int colour, int radius) {

@@ -90,20 +90,7 @@ final class Ai {
     // ---------------------------------------------------------------- the server
 
     static String address(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("server", AiServer.ADDRESS);
-    }
-
-    /** Empty puts the usual one back; false when it is not an https address. */
-    static boolean setAddress(Context c, String typed) {
-        SharedPreferences.Editor edit = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
-        if (typed.trim().isEmpty()) {
-            edit.remove("server").apply();
-            return true;
-        }
-        String address = AiServer.address(typed);
-        if (address == null) return false;
-        edit.putString("server", address).apply();
-        return true;
+        return AiServer.ADDRESS;
     }
 
     static boolean agreed(Context c) {
