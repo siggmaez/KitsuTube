@@ -283,9 +283,7 @@ public final class SettingsActivity extends Activity {
         hero("KitsuTube", "YouTube 21.35.448 · версия " + VERSION);
         if (ios()) {
             group(profile());
-            kitsuAi();
         } else {
-            kitsuAi();
             section("Аккаунт");
             group(go("group", "Telegram", telegram(), ACCOUNT));
         }
@@ -2079,13 +2077,18 @@ public final class SettingsActivity extends Activity {
     /** The way into the assistant, above everything else. */
     private String greeting;
 
-    private void kitsuAi() {
-        LinearLayout button = (LinearLayout) row("star", "Kitsu AI",
-                greeting, null, () -> open(AI));
-        button.setMinimumHeight(px(84));
-        group(button);
-        if (!ios()) button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22808080),
-                rounded(Style.accent(this) & 0x00FFFFFF | 0x40000000, 28), null));
+    /** The way to Kitsu: a round button with a star, in the top right corner of the mod's first page. */
+    private View kitsuAi(int plate, int star) {
+        ImageView button = new ImageView(this);
+        button.setImageDrawable(new Glyph("star", star));
+        button.setPadding(px(13), px(13), px(13), px(13));
+        android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(plate);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), circle, null));
+        button.setContentDescription("Kitsu AI");
+        button.setOnClickListener(v -> open(AI));
+        return button;
     }
 
     /** Over an empty chat: a greeting in the middle of the screen. */
@@ -2427,27 +2430,42 @@ public final class SettingsActivity extends Activity {
     }
 
     private void hero(String name, String note) {
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setGravity(Gravity.TOP);
+        hero.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams corner = new LinearLayout.LayoutParams(px(52), px(52));
+        corner.leftMargin = px(12);
         if (ios()) {
             TextView title = text(name, 34, true, Style.ink(this));
-            title.setPadding(px(8), px(8), 0, 0);
-            column.addView(title);
+            words.addView(title);
             TextView small = text(note, 13, false, Style.ink(this));
             small.setAlpha(0.5f);
-            small.setPadding(px(8), 0, 0, px(8));
-            column.addView(small);
+            words.addView(small);
+            TextView hello = text(greeting, 15, false, Style.accent(this) | 0xFF000000);
+            hello.setPadding(0, px(6), 0, 0);
+            words.addView(hello);
+            hero.addView(kitsuAi(Style.accent(this) & 0x00FFFFFF | 0x2A000000, Style.accent(this) | 0xFF000000),
+                    corner);
+            hero.setPadding(px(8), px(8), px(4), px(8));
+            column.addView(hero);
             return;
         }
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(px(24), px(28), px(24), px(26));
+        hero.setPadding(px(24), px(22), px(16), px(26));
         boolean night = Style.night(this);
         int base = Style.mix(Style.accent(this), 0xFF000000, night ? 0.55f : 0.08f);
         GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[] {base, Style.mix(base, 0xFF000000, 0.3f)});
         fill.setCornerRadius(px(Style.get(this) == Style.TERMINAL ? 3 : Style.get(this) == Style.ACRYLIC ? 8 : 32));
         hero.setBackground(fill);
-        hero.addView(text(name, 34, true, 0xFFFFFFFF));
-        hero.addView(text(note, 14, false, 0xD9FFFFFF));
+        words.setPadding(0, px(6), 0, 0);
+        words.addView(text(name, 34, true, 0xFFFFFFFF));
+        words.addView(text(note, 14, false, 0xD9FFFFFF));
+        TextView hello = text(greeting, 16, false, 0xFFFFFFFF);
+        hello.setPadding(0, px(12), 0, 0);
+        words.addView(hello);
+        hero.addView(kitsuAi(0x33FFFFFF, 0xFFFFFFFF), corner);
         column.addView(hero);
     }
 
