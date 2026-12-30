@@ -325,12 +325,12 @@ def native_libs():
     """ByeDPI's two libraries, built by native/build.sh (on GitHub Actions); name in the apk -> bytes."""
     out = {}
     for abi in ("arm64-v8a", "armeabi-v7a"):
-        for name in ("libbyedpi.so", "libhev-socks5-tunnel.so", "libkitsuasr.so"):
+        for name in ("libbyedpi.so", "libhev-socks5-tunnel.so") + (("libkitsuasr.so",) if abi == "arm64-v8a" else ()):
             path = os.path.join(ROOT, "native", "out", abi, name)
             if os.path.exists(path):
                 with open(path, "rb") as handle:
                     out["lib/%s/%s" % (abi, name)] = handle.read()
-    if len(out) != 6:
+    if len(out) != 5:
         if os.environ.get("KITSUTUBE_NEED_NATIVE"):
             sys.exit("the native libraries are missing: run native/build.sh")
         say("warning: no native libraries, ByeDPI and voice input will say they are not supported")

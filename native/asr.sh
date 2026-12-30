@@ -36,9 +36,9 @@ if [ "${1:-}" = host ]; then
 else
     : "${ANDROID_NDK:?set ANDROID_NDK}"
     bin=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)
-    rustup target add aarch64-linux-android armv7-linux-androideabi
+    # 64-bit ARM only: the library's kernels do not build for 32-bit ARM (voice input says so there)
+    rustup target add aarch64-linux-android
     build aarch64-linux-android "$bin/clang" --target=aarch64-linux-android$API "$out/arm64-v8a"
-    build armv7-linux-androideabi "$bin/clang" --target=armv7a-linux-androideabi$API "$out/armeabi-v7a"
     "$bin/llvm-strip" "$out"/*/libkitsuasr.so
 fi
 ls -l "$out"/*/libkitsuasr.so
