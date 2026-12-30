@@ -201,6 +201,11 @@ final class Voice {
     /** Puts what has been heard where the cursor was, over what was there of it before. */
     private void show(String text) {
         ui.post(() -> {
+            // the page was drawn anew or the window closed: the old field is nobody's now
+            if (!field.isAttachedToWindow()) {
+                stop = true;
+                return;
+            }
             Editable all = field.getText();
             if (at < 0) {
                 at = field.getSelectionStart() < 0 ? all.length() : field.getSelectionStart();
@@ -248,10 +253,10 @@ final class Voice {
     }
 
     static void detach(Activity activity) {
+        stop(); // nothing is recorded once the screen is left, the mod's own screens included
         if (watched != activity) return;
         watched = null;
         ui.removeCallbacks(look);
-        stop();
         hide();
     }
 
