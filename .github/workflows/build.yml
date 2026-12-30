@@ -47,13 +47,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: native/out
-          key: native-${{ hashFiles('native/build.sh') }}
+          key: native-${{ hashFiles('native/build.sh', 'native/asr.sh', 'native/asr.c') }}
 
       - name: Build ByeDPI and the tunnel
         if: steps.native.outputs.cache-hit != 'true'
         run: |
           echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
           ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018" bash native/build.sh
+          ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018" bash native/asr.sh
+          bash native/asr.sh host
 
       - name: Fetch the stock YouTube
         env:
@@ -68,6 +70,16 @@ jobs:
         run: |
           chmod +x native/out/host/byedpi
           java -Dbyedpi="$PWD/native/out/host/byedpi" -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
+
+      - name: Voice input hears speech (the real model, a synthetic voice)
+        run: |
+          sudo apt-get install -y -q espeak-ng sox > /dev/null
+          python -c "import build; build.tool('asr.tzf.gz'); build.tool('vad.onnx.gz')"
+          gunzip -kf work/tools/asr.tzf.gz work/tools/vad.onnx.gz
+          espeak-ng -v ru -s 130 -w "$RUNNER_TEMP/say.wav" 'Привет! Это проверка голосового ввода.'
+          sox "$RUNNER_TEMP/say.wav" -r 16000 -c 1 -b 16 -e signed -t raw "$RUNNER_TEMP/say.raw" pad 0.3 2
+          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/Asr.java tests/cat/kitsune/tube/AsrTest.java
+          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so work/tools/asr.tzf work/tools/vad.onnx "$RUNNER_TEMP/say.raw" ru
 
       - name: Signing key
         env:
@@ -84,7 +96,7 @@ jobs:
       - name: ByeDPI is in the apk
         run: |
           apk=$(ls dist/*.apk)
-          test "$(unzip -l "$apk" | grep -cE "lib/(arm64-v8a|armeabi-v7a)/lib(byedpi|hev-socks5-tunnel).so")" = 4
+          test "$(unzip -l "$apk" | grep -cE "lib/(arm64-v8a|armeabi-v7a)/lib(byedpi|hev-socks5-tunnel|kitsuasr).so")" = 6
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q "cat.kitsune.tube.ByeDpiService" "$RUNNER_TEMP/manifest.txt"

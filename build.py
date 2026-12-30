@@ -13,6 +13,7 @@ KitsuTube is GPL-3.0-or-later; see LICENSE and NOTICE.md.
 
 import argparse
 import glob
+import gzip
 import hashlib
 import json
 import os
@@ -82,6 +83,11 @@ DOWNLOADS = {
     "emoji-mono.ttf": ("https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/"
                        "ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf", "git:c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a"),
     "emoji-twemoji.ttf": (GH + "mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf", None),
+    # the speech model of voice input (tinyasr, Apache-2.0): English, Russian, Ukrainian; and Silero VAD (MIT)
+    "asr.tzf.gz": ("https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/"
+                   "models/en-ru-uk.tzf.gz", "git:b3c9fc7d8f0270eaeae847dfb85d43e81450308f"),
+    "vad.onnx.gz": ("https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/"
+                    "models/silero_vad.onnx.gz", "git:a7c248644718ed29544de783889463a292995045"),
     "arsclib.jar": (MAVEN + "io/github/reandroid/ARSCLib/1.4.0/ARSCLib-1.4.0.jar",
                     "0cc95b160ba4c731a5cadb455f32b79f4e64b4160bc5ec3e5183ea3676b385ce"),
 }
@@ -319,15 +325,15 @@ def native_libs():
     """ByeDPI's two libraries, built by native/build.sh (on GitHub Actions); name in the apk -> bytes."""
     out = {}
     for abi in ("arm64-v8a", "armeabi-v7a"):
-        for name in ("libbyedpi.so", "libhev-socks5-tunnel.so"):
+        for name in ("libbyedpi.so", "libhev-socks5-tunnel.so", "libkitsuasr.so"):
             path = os.path.join(ROOT, "native", "out", abi, name)
             if os.path.exists(path):
                 with open(path, "rb") as handle:
                     out["lib/%s/%s" % (abi, name)] = handle.read()
-    if len(out) != 4:
+    if len(out) != 6:
         if os.environ.get("KITSUTUBE_NEED_NATIVE"):
             sys.exit("the native libraries are missing: run native/build.sh")
-        say("warning: no native libraries, ByeDPI will say it is not supported")
+        say("warning: no native libraries, ByeDPI and voice input will say they are not supported")
     return out
 
 
@@ -360,6 +366,9 @@ def layer(sdk, base_path):
     changed.update(native_libs())
     changed["classes%d.dex" % number] = mod_dex(sdk)
     changed["assets/kitsutube/extractor.jar"] = extractor_jar(sdk)
+    for name in ("asr.tzf", "vad.onnx"):
+        with gzip.open(tool(name + ".gz"), "rb") as handle:
+            changed["assets/kitsutube/asr/" + name] = handle.read()
     say("twemoji sha256 " + sha256(tool("emoji-twemoji.ttf")))
     for name, source in (("assets/kitsutube/microg.apk", tool("microg.apk")),
                          ("assets/kitsutube/emoji/noto.ttf", tool("emoji-noto.ttf")),

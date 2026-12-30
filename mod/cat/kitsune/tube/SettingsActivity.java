@@ -379,7 +379,7 @@ public final class SettingsActivity extends Activity {
         section("Нижняя панель и движение");
         group(flag("tune", "Отметка активной вкладки", "Пилюля, рамка или точка — по стилю", "pill"),
                 flag("motion", "Анимации", "Появление разделов в настройках", "motion"),
-                go("tune", "Анимация набора текста", Typing.on(this) ? Typing.STYLES[Typing.style(this)] : "Выключена",
+                go("tune", "Набор текста и голос", Typing.on(this) ? Typing.STYLES[Typing.style(this)] : "Выключена",
                         TYPING));
     }
 
@@ -1277,6 +1277,14 @@ public final class SettingsActivity extends Activity {
             column.addView(field, gap(-1, -2, 4));
         }
         Typing.attach(getWindow().getDecorView());
+        section("Голосовой ввод");
+        group(toggle("mic", "Микрофон в комментариях и Kitsu AI",
+                "Речь распознаётся на телефоне и никуда не отправляется", Voice.on(this), on -> {
+            Style.prefs(this).edit().putBoolean("voice", on).apply();
+            show(false);
+        }));
+        if (Voice.on(this)) choices("voice_lang", Voice.NAMES, Voice.lang(this));
+        section("Анимация набора");
         group(toggle("tune", "Анимация", "В поиске, комментариях и других полях", Typing.on(this), on -> {
             Style.prefs(this).edit().putBoolean("typing", on).apply();
             show(false);
@@ -2169,6 +2177,17 @@ public final class SettingsActivity extends Activity {
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
         line.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (Voice.on(this)) {
+            ImageView mic = new ImageView(this);
+            mic.setImageDrawable(new Glyph("mic", Style.onAccent(this)));
+            mic.setPadding(px(13), px(13), px(13), px(13));
+            mic.setBackground(rounded(Style.accent(this) | 0xFF000000, 26));
+            mic.setContentDescription(Ai.t("Голосовой ввод", "Voice input"));
+            mic.setOnClickListener(v -> Voice.toggle(this, box, mic));
+            LinearLayout.LayoutParams by = new LinearLayout.LayoutParams(px(52), px(52));
+            by.leftMargin = px(8);
+            line.addView(mic, by);
+        }
         ImageView send = new ImageView(this);
         send.setImageDrawable(new Glyph("back", Style.onAccent(this)));
         send.setRotation(90); // the arrow back, turned to point up
@@ -2177,7 +2196,10 @@ public final class SettingsActivity extends Activity {
         send.setContentDescription(Ai.t("Отправить", "Send"));
         send.setEnabled(!Ai.busy);
         send.setAlpha(Ai.busy ? 0.35f : 1f);
-        send.setOnClickListener(v -> aiSend(Ai.typed));
+        send.setOnClickListener(v -> {
+            Voice.stop();
+            aiSend(Ai.typed);
+        });
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(52), px(52));
         at.leftMargin = px(8);
         line.addView(send, at);

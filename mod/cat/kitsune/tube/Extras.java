@@ -168,6 +168,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
         Glow.attach(activity);
         Motion.attach(activity);
         Typing.attach(activity.getWindow().getDecorView());
+        Voice.attach(activity);
         Badges.refresh(activity);
         Updates.check(activity);
         Plugins.screen(activity);
@@ -291,7 +292,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
     }
 
     @Override public void onActivityCreated(Activity a, Bundle b) {}
-    @Override public void onActivityPaused(Activity a) { Glow.detach(a); Motion.detach(a); }
+    @Override public void onActivityPaused(Activity a) { Glow.detach(a); Motion.detach(a); Voice.detach(a); }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
     @Override public void onActivityDestroyed(Activity a) {}
 }
