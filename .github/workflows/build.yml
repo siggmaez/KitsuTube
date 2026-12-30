@@ -71,15 +71,16 @@ jobs:
           chmod +x native/out/host/byedpi
           java -Dbyedpi="$PWD/native/out/host/byedpi" -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.ByeDpiTest
 
-      - name: Voice input hears speech (the real model, a synthetic voice)
+      - name: Voice input hears speech (the real model, a real recording)
         run: |
-          sudo apt-get install -y -q espeak-ng sox > /dev/null
+          sudo apt-get install -y -q sox libsox-fmt-all > /dev/null
           python -c "import build; build.tool('asr.tzf.gz'); build.tool('vad.onnx.gz')"
           gunzip -kf tools/asr.tzf.gz tools/vad.onnx.gz
-          espeak-ng -v ru -s 130 -w "$RUNNER_TEMP/say.wav" 'Привет! Это проверка голосового ввода.'
-          sox "$RUNNER_TEMP/say.wav" -r 16000 -c 1 -b 16 -e signed -t raw "$RUNNER_TEMP/say.raw" pad 0.3 2
+          # President Kennedy, 1961 (public domain), from whisper's tests
+          curl -sSfL -o "$RUNNER_TEMP/jfk.flac" https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac
+          sox "$RUNNER_TEMP/jfk.flac" -r 16000 -c 1 -b 16 -e signed -t raw "$RUNNER_TEMP/say.raw" pad 0.3 2
           javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/Asr.java tests/cat/kitsune/tube/AsrTest.java
-          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so tools/asr.tzf tools/vad.onnx "$RUNNER_TEMP/say.raw" ru
+          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so tools/asr.tzf tools/vad.onnx "$RUNNER_TEMP/say.raw" en country
 
       - name: Signing key
         env:
