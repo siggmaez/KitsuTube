@@ -1,5 +1,4 @@
-import { Bot, InlineKeyboard, type Context } from "grammy";
-import type { UserFromGetMe } from "grammy/types";
+import { Bot, InlineKeyboard, type BotConfig, type Context } from "grammy";
 import { admins, allowed, cost, isTier, price, rankOf, REFUND_WINDOW, TIERS, tierOfRank, type Env, type Tier } from "./config";
 import * as data from "./db";
 import { NAMES, t } from "./i18n";
@@ -17,7 +16,7 @@ export function readPayload(text: string) {
 
 const BATCH = 25;
 
-export function makeBot(env: Env, botInfo?: UserFromGetMe, now: () => number = Date.now) {
+export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: () => number = Date.now) {
   const bot = new Bot<Ctx>(env.BOT_TOKEN, { botInfo });
   const db = env.DB;
 

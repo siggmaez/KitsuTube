@@ -1,11 +1,11 @@
 import { GrammyError } from "grammy";
-import type { Update, UserFromGetMe } from "grammy/types";
+import type { Update } from "grammy/types";
 import { api } from "./api";
 import { makeBot } from "./bot";
 import type { Env } from "./config";
 import { hash } from "./db";
 
-let me: UserFromGetMe | undefined;
+let me: Parameters<typeof makeBot>[1];
 
 /** What went wrong, without ids, texts or addresses (an address of the Bot API holds the token). */
 function note(where: string, e: unknown) {
