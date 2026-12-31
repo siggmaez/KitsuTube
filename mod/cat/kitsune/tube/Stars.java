@@ -29,9 +29,9 @@ public final class Stars {
 
     static final String SERVER = "https://kitsutube-stars.sonic-nurali.workers.dev";
     /** The public half of the key the Worker signs with (scripts/gen-keys.mjs). Not a secret. */
-    static final String KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7rfMKqk+Z3ZHFBR3sNuslTCJLy7s+0OShtwnBGmC7IsWtEl/Y2e2dlXFD3VCo+OtIT2x48I/FNS08V1crESVHA==";
+    static final String KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZQhRg1G8OcTgmhHJP3gdhF3THrwI9nyWSYDm5BtmCo50eM7O/JZmco3ovZp1/ls3VJaq8K5DvGnH6fqf+CE3pg==";
     /** The bot's user name without "@"; with it the code can be sent by a press. */
-    static final String BOT = "";
+    static final String BOT = "kitsupay1_bot";
 
     private static final long EVERY = 10L * 60 * 1000;
 
