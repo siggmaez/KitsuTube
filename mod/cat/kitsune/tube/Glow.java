@@ -99,9 +99,11 @@ final class Glow extends View implements Runnable {
     private final Canvas shrink = new Canvas(grabbed);
     private final Rect whole = new Rect(0, 0, WIDE, HIGH);
     private final Paint layer = new Paint();
+    private final Paint plain = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint fade = new Paint();
     private final int[] sample = new int[WIDE * HIGH];
     private int back, last, still, tick;
-    private BitmapShader sharp;
+    private Bitmap sharp; // the newest frame in full, for the continuation
     private final Bitmap kept = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888);
     private final Bitmap shown = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888);
     private final Canvas keep = new Canvas(kept);
@@ -123,6 +125,7 @@ final class Glow extends View implements Runnable {
         fineWide = quality == 0 ? 640 : 960;
         fineHigh = quality == 0 ? 360 : 540;
         for (int i = 0; i < 2; i++) fine[i] = Bitmap.createBitmap(fineWide, fineHigh, Bitmap.Config.ARGB_8888);
+        fade.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -235,8 +238,9 @@ final class Glow extends View implements Runnable {
             }
             // paused: nothing to draw again once the light has settled
             if (still > 24) return;
-            sharp = new BitmapShader(got, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR);
-            smooth(sharp);
+            // the bitmap itself, not a shader of it: a new shader holds a copy of the picture until the
+            // garbage collector comes by, and at this rate that filled gigabytes of memory in a minute
+            sharp = got;
             back ^= 1;
             // the soft copy is slow to change and costly to blur: every third frame is plenty
             if (++tick % (quality == 0 ? 3 : 4) != 0 && frame != null) {
@@ -374,12 +378,6 @@ final class Glow extends View implements Runnable {
         // glow is the frame grown about its middle; continuation keeps its scale and folds at the edges
         if (mode == 1) place.postScale(1.25f, 1.25f, video.exactCenterX(), video.exactCenterY());
         frame.setLocalMatrix(place);
-        if (seam) {
-            Matrix exact = new Matrix();
-            exact.setScale((float) video.width() / fineWide, (float) video.height() / fineHigh);
-            exact.postTranslate(video.left, video.top);
-            sharp.setLocalMatrix(exact);
-        }
 
         // lighten and multiply leave the picture's colours exactly as they are over black and over
         // white, which is what hides the edge; text keeps its own colour either way
@@ -428,9 +426,24 @@ final class Glow extends View implements Runnable {
         // the sharp copy over the soft one, giving way to it further out: blur that grows with distance
         float clear = new float[] {0.75f, 0.40f, 0.12f}[softness];
         if (mode == 2 && sharp != null) {
-            fill(canvas, sharp, left, top, right, bottom, x0, y0, x1, y1,
+            mirrored(canvas, left, top, right, bottom, x0, y0, x1, y1,
                     new int[] {alpha(near), alpha(near * 0.7f), 0}, new float[] {0f, clear * 0.45f, clear});
         }
+        canvas.restoreToCount(saved);
+    }
+
+    /** The sharp frame folded over the video's edge at (x0,y0), fading towards (x1,y1). */
+    private void mirrored(Canvas canvas, float left, float top, float right, float bottom,
+                          float x0, float y0, float x1, float y1, int[] alphas, float[] stops) {
+        int saved = canvas.saveLayer(left, top, right, bottom, null);
+        canvas.clipRect(left, top, right, bottom);
+        canvas.save();
+        if (x0 == x1) canvas.scale(1f, -1f, 0f, y0);
+        else canvas.scale(-1f, 1f, x0, 0f);
+        canvas.drawBitmap(sharp, null, video, plain);
+        canvas.restore();
+        fade.setShader(new LinearGradient(x0, y0, x1, y1, alphas, stops, Shader.TileMode.CLAMP));
+        canvas.drawRect(left, top, right, bottom, fade);
         canvas.restoreToCount(saved);
     }
 

@@ -16,6 +16,27 @@ permissions:
   contents: write
 
 jobs:
+  # phones run the ARM kernels of the speech library: try them on an ARM machine too
+  voice-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Voice input hears speech on 64-bit ARM
+        run: |
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q sox libsox-fmt-all > /dev/null
+          bash native/asr.sh host
+          python3 -c "import build; [build.tool(n) for n in ('asr.tzf.gz', 'vad.onnx.gz')]"
+          gunzip -kf tools/asr.tzf.gz tools/vad.onnx.gz
+          curl -sSfL -o "$RUNNER_TEMP/jfk.flac" https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac
+          sox "$RUNNER_TEMP/jfk.flac" -r 16000 -c 1 -b 16 -e signed -t raw "$RUNNER_TEMP/say.raw" pad 0.3 2
+          javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/Asr.java tests/cat/kitsune/tube/AsrTest.java
+          time java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so tools/asr.tzf tools/vad.onnx "$RUNNER_TEMP/say.raw" en country
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -74,13 +95,15 @@ jobs:
       - name: Voice input hears speech (the real model, a real recording)
         run: |
           sudo apt-get install -y -q sox libsox-fmt-all > /dev/null
-          python -c "import build; build.tool('asr.tzf.gz'); build.tool('vad.onnx.gz')"
-          gunzip -kf tools/asr.tzf.gz tools/vad.onnx.gz
+          python -c "import build; [build.tool(n) for n in ('asr.tzf.gz', 'asr-kk.tzf.gz', 'vad.onnx.gz')]"
+          gunzip -kf tools/asr.tzf.gz tools/asr-kk.tzf.gz tools/vad.onnx.gz
           # President Kennedy, 1961 (public domain), from whisper's tests
           curl -sSfL -o "$RUNNER_TEMP/jfk.flac" https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac
           sox "$RUNNER_TEMP/jfk.flac" -r 16000 -c 1 -b 16 -e signed -t raw "$RUNNER_TEMP/say.raw" pad 0.3 2
           javac -encoding utf-8 -d "$RUNNER_TEMP/tests" mod/cat/kitsune/tube/AiJson.java mod/cat/kitsune/tube/Asr.java tests/cat/kitsune/tube/AsrTest.java
           java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so tools/asr.tzf tools/vad.onnx "$RUNNER_TEMP/say.raw" en country
+          # the Kazakh model loads and takes the language; there is no recording to judge its words by
+          java -cp "$RUNNER_TEMP/tests" cat.kitsune.tube.AsrTest native/out/host/libkitsuasr.so tools/asr-kk.tzf tools/vad.onnx "$RUNNER_TEMP/say.raw" kk ""
 
       - name: Signing key
         env:

@@ -13,7 +13,7 @@
 | [ByeDPI](https://github.com/hufrea/byedpi) v0.17.3, © hufrea | обход DPI («ByeDPI»): отдельная программа `libbyedpi.so`, с одной правкой (не пропускать QUIC) | MIT |
 | [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) 2.21.0, © hev, с hev-socks5-core, hev-task-system, yaml | туннель VpnService → SOCKS5 (`libhev-socks5-tunnel.so`) | MIT |
 | [lwIP](https://github.com/heiher/lwip), © Swedish Institute of Computer Science | сетевой стек внутри туннеля | BSD-3-Clause |
-| [tinyasr](https://github.com/dkaraush/tinyasr) | голосовой ввод: библиотека (`libkitsuasr.so`) и модель en-ru-uk. Модель обучена в основном на [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (CC BY 3.0) | Apache-2.0 |
+| [tinyasr](https://github.com/dkaraush/tinyasr) | голосовой ввод: библиотека (`libkitsuasr.so`) и модели en-ru-uk и kk-ky. Модели обучены в основном на [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (CC BY 3.0) | Apache-2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | отличает речь от тишины при голосовом вводе | MIT |
 | [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) 2.047 и [Noto Emoji](https://github.com/google/fonts/tree/main/ofl/notoemoji), Google | шрифты эмодзи на выбор, без изменений | SIL OFL 1.1 |
 | [Twemoji Mozilla](https://github.com/mozilla/twemoji-colr) 0.7.0; рисунки [Twemoji](https://github.com/twitter/twemoji), © Twitter, Inc и участники | шрифт эмодзи на выбор, без изменений | рисунки CC BY 4.0, сборка Apache-2.0 |

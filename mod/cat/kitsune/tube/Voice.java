@@ -32,13 +32,14 @@ import java.io.OutputStream;
 
 final class Voice {
 
-    static final String[] LANGS = {"ru", "en", "uk"};
-    static final String[] NAMES = {"Русский", "English", "Українська"};
+    static final String[] LANGS = {"ru", "en", "uk", "kk"};
+    static final String[] NAMES = {"Русский", "English", "Українська", "Қазақша"};
     private static final int ASK_MICROPHONE = 4711;
     private static final int LONGEST = 16000 * 120, QUIET = 16000 * 10;
 
     private static final Handler ui = new Handler(Looper.getMainLooper());
-    private static long models; // loaded once, on the recording thread
+    private static long models; // loaded on the recording thread, one at a time: each takes some 120 MB
+    private static String modelsFile;
     private static Voice running;
     private static Boolean supported;
 
@@ -46,7 +47,7 @@ final class Voice {
 
     static int lang(Context c) {
         String own = c.getResources().getConfiguration().getLocales().get(0).getLanguage();
-        int usual = own.equals("uk") ? 2 : own.equals("en") ? 1 : 0;
+        int usual = own.equals("kk") ? 3 : own.equals("uk") ? 2 : own.equals("en") ? 1 : 0;
         int value = Style.prefs(c).getInt("voice_lang", usual);
         return value >= 0 && value < LANGS.length ? value : usual;
     }
@@ -108,6 +109,13 @@ final class Voice {
         new Thread(() -> voice.listen(lang), "kitsu-voice").start();
     }
 
+    private static int index(String lang) {
+        for (int i = 0; i < LANGS.length; i++) {
+            if (LANGS[i].equals(lang)) return i;
+        }
+        return 0;
+    }
+
     private static void say(Context c, String words) {
         Toast.makeText(c, words, Toast.LENGTH_SHORT).show();
     }
@@ -127,9 +135,14 @@ final class Voice {
         long session = 0;
         String failed = null;
         try {
-            if (models == 0) {
-                File model = unpack("asr.tzf"), vad = unpack("vad.onnx");
+            // English, Russian and Ukrainian are one model, Kazakh another
+            String file = lang.equals("kk") ? "asr-kk.tzf" : "asr.tzf";
+            if (models == 0 || !file.equals(modelsFile)) {
+                if (models != 0) Asr.free(models);
+                models = 0;
+                File model = unpack(file), vad = unpack("vad.onnx");
                 models = Asr.load(model.getPath(), vad.getPath(), 2);
+                modelsFile = file;
             }
             session = models == 0 ? 0 : Asr.start(models, lang);
             if (session == 0) {
@@ -147,12 +160,14 @@ final class Voice {
             }
             Asr heard = new Asr();
             short[] part = new short[1600];
-            int total = 0, silent = 0;
+            int total = 0, silent = 0, peak = 0;
+            ui.post(() -> say(app, "Говорите: " + NAMES[index(lang)]));
             while (!stop && total < LONGEST && silent < QUIET) {
                 int n = mic.read(part, 0, part.length);
                 if (n <= 0) break;
                 total += n;
                 silent += n;
+                for (int i = 0; i < n; i++) peak = Math.max(peak, Math.abs(part[i]));
                 if (heard.take(Asr.push(session, part, n))) {
                     silent = 0;
                     show(heard.text());
@@ -160,7 +175,13 @@ final class Voice {
             }
             mic.stop();
             if (heard.take(Asr.finish(session))) show(heard.text());
-            android.util.Log.i("KitsuTube", "voice: " + (total / 16000) + " s"); // never the words
+            // never the words: only how much was heard and how loud
+            android.util.Log.i("KitsuTube", "voice: " + (total / 16000) + " s, " + lang + ", peak " + peak
+                    + ", letters " + heard.text().length());
+            if (heard.text().isEmpty()) {
+                failed = peak < 500 ? "Микрофон молчит: проверьте, не занят ли он другим приложением"
+                        : "Ничего не расслышал. Проверьте язык в настройках";
+            }
         } catch (Throwable broke) {
             failed = "Голосовой ввод не сработал";
             android.util.Log.w("KitsuTube", "voice: " + broke.getClass().getSimpleName());
@@ -282,6 +303,14 @@ final class Voice {
         Voice voice = new Voice(field, button);
         voice.paint(false);
         button.setOnClickListener(v -> toggle(activity, field, button));
+        // a long press goes to the next language
+        button.setOnLongClickListener(v -> {
+            if (running != null) return true;
+            int next = (lang(activity) + 1) % LANGS.length;
+            Style.prefs(activity).edit().putInt("voice_lang", next).apply();
+            say(activity, "Голосовой ввод: " + NAMES[next]);
+            return true;
+        });
         PopupWindow popup = new PopupWindow(button, size, size, false);
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
         popup.setClippingEnabled(false);

@@ -32,7 +32,7 @@ build() { # rust target, compiler and flags..., then the output folder last
 }
 
 if [ "${1:-}" = host ]; then
-    build x86_64-unknown-linux-gnu cc -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -lpthread "$out/host"
+    build "$(uname -m)-unknown-linux-gnu" cc -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -lpthread "$out/host"
 else
     : "${ANDROID_NDK:?set ANDROID_NDK}"
     bin=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)

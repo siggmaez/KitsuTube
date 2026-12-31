@@ -15,6 +15,7 @@ final class Asr {
     static native byte[] push(long session, short[] pcm, int samples);
     static native byte[] finish(long session);
     static native void end(long session);
+    static native void free(long models);
 
     private final StringBuilder done = new StringBuilder();
     private String open = "";

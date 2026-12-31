@@ -45,6 +45,10 @@ JNIEXPORT jbyteArray JNICALL Java_cat_kitsune_tube_Asr_finish(JNIEnv *env, jclas
     return bytes(env, tinyasr_session_finish((tinyasr_session *) (intptr_t) session));
 }
 
+JNIEXPORT void JNICALL Java_cat_kitsune_tube_Asr_free(JNIEnv *env, jclass c, jlong models) {
+    tinyasr_free((tinyasr_models *) (intptr_t) models);
+}
+
 JNIEXPORT void JNICALL Java_cat_kitsune_tube_Asr_end(JNIEnv *env, jclass c, jlong session) {
     tinyasr_session_free((tinyasr_session *) (intptr_t) session);
 }

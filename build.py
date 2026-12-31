@@ -83,7 +83,10 @@ DOWNLOADS = {
     "emoji-mono.ttf": ("https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/"
                        "ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf", "git:c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a"),
     "emoji-twemoji.ttf": (GH + "mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf", None),
-    # the speech model of voice input (tinyasr, Apache-2.0): English, Russian, Ukrainian; and Silero VAD (MIT)
+    # the speech models of voice input (tinyasr, Apache-2.0): English, Russian and Ukrainian in one, Kazakh
+    # (with Kyrgyz) in another; and Silero VAD (MIT)
+    "asr-kk.tzf.gz": ("https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/"
+                      "models/kk-ky.tzf.gz", "git:2c7ee4f5d434a94861f4b47bc2fa406a59605ee1"),
     "asr.tzf.gz": ("https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/"
                    "models/en-ru-uk.tzf.gz", "git:b3c9fc7d8f0270eaeae847dfb85d43e81450308f"),
     "vad.onnx.gz": ("https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/"
@@ -366,7 +369,7 @@ def layer(sdk, base_path):
     changed.update(native_libs())
     changed["classes%d.dex" % number] = mod_dex(sdk)
     changed["assets/kitsutube/extractor.jar"] = extractor_jar(sdk)
-    for name in ("asr.tzf", "vad.onnx"):
+    for name in ("asr.tzf", "asr-kk.tzf", "vad.onnx"):
         with gzip.open(tool(name + ".gz"), "rb") as handle:
             changed["assets/kitsutube/asr/" + name] = handle.read()
     say("twemoji sha256 " + sha256(tool("emoji-twemoji.ttf")))
