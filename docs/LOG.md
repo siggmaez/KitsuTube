@@ -114,3 +114,12 @@ dovecoteescapee/ByeByeDPI, указанный в задаче, на GitHub бо�
 - Стиль из файла `.kstyle` (`CustomStyle.java`, `Looks.java`), руководство `docs/CUSTOMIZE.md`.
 - Тесты: `LettersTest`. Шрифты эмодзи качает `build.py` при сборке.
 
+
+## Бот статусов за Telegram Stars (ветка claude/stars-bot)
+
+- `server/stars`: воркер `kitsutube-stars` (grammY, D1), миграция, 16 тестов; `tests.yml`, `deploy.yml`.
+- В CI прошли проверка типов, тесты и пробная сборка воркера (`wrangler deploy --dry-run`). Первая
+  попытка упала на импорте типа `UserFromGetMe`, исправлено.
+- Не развёрнуто: нужны секреты репозитория и ветка `main`. С настоящим Telegram не проверялось.
+- Мод: `Stars.java` выключен, пока не вписан открытый ключ. Титул «VIP» над и под ником не сделан,
+  описан в `docs/MOD-INTEGRATION.md`.

@@ -1139,6 +1139,34 @@ public final class SettingsActivity extends Activity {
     private String myWords = "";
     private boolean askingMine;
 
+    /** A code that ties this channel to the Telegram account that sends it to the bot. */
+    private void starsCode(String handle) {
+        Toast.makeText(this, "Получаю код…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String code = null;
+            try {
+                code = Stars.code(handle);
+            } catch (Exception failed) {
+                android.util.Log.w("KitsuTube", "stars: " + failed.getClass().getSimpleName());
+            }
+            final String got = code;
+            runOnUiThread(() -> {
+                if (got == null) {
+                    Toast.makeText(this, "Не получилось, попробуйте позже", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (!Stars.BOT.isEmpty()) {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://t.me/" + Stars.BOT + "?start=link_" + got)));
+                    return;
+                }
+                new Sheet(this).setTitle("Код: " + got)
+                        .setMessage("Отправьте боту: /link " + got + "\nКод действует 10 минут.")
+                        .setPositiveButton("Понятно", null).show();
+            });
+        }, "kitsutube-stars-link").start();
+    }
+
     /** Which of one's own badges are shown beside the name. */
     private void worn() {
         section("Мои значки в профиле");
@@ -1154,6 +1182,10 @@ public final class SettingsActivity extends Activity {
         if (handle.isEmpty()) {
             group(channel);
             return;
+        }
+        if (Stars.enabled()) {
+            group(row("star", "Статус за звёзды Telegram", "Получить код для привязки этого канала", null,
+                    () -> starsCode(handle)));
         }
         if (myBadges == null) {
             group(channel, row("info", myWords.isEmpty() ? "Загружаю…" : myWords,

@@ -57,6 +57,7 @@ public final class Badges {
     static void refresh(Context c) {
         Context app = c.getApplicationContext();
         on = enabled(app);
+        if (on) Stars.refresh(app);
         if (handles.isEmpty() && names.isEmpty()) read(Style.prefs(app).getString("badges_list", null));
         long now = SystemClock.elapsedRealtime();
         if (!on || now - asked < EVERY) return;
@@ -147,7 +148,7 @@ public final class Badges {
      */
     private static SpannableStringBuilder decorate(Context c, CharSequence text, int start, int end) {
         if (!on || c == null || text == null || end - start < 3 || end - start > 400
-                || (handles.isEmpty() && names.isEmpty())) {
+                || (handles.isEmpty() && names.isEmpty() && Stars.empty())) {
             return null;
         }
         SpannableStringBuilder with = null;
@@ -157,7 +158,8 @@ public final class Badges {
             int stop = i + 1;
             while (stop < end && isHandle(text.charAt(stop))) stop++;
             if (stop - i < 4) continue;
-            int[] kind = handles.get(text.subSequence(i + 1, stop).toString().toLowerCase(Locale.ROOT));
+            String handle = text.subSequence(i + 1, stop).toString().toLowerCase(Locale.ROOT);
+            int[] kind = Stars.with(handle, handles.get(handle));
             if (kind == null) continue;
             if (with == null) with = new SpannableStringBuilder(text);
             put(c, with, stop, kind);
