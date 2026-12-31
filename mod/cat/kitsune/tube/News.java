@@ -26,15 +26,10 @@ final class News {
 
     /** Icon, name, what it is. Rewritten with every version that has something to tell. */
     private static final String[][] NEW = {
-            {"star", "Kitsu AI", "Меняет настройки по обычным словам и просто болтает"},
-            {"style", "Стили", "Новый Liquid Glass и свои стили из файла .kstyle"},
-            {"font", "Шрифты и эмодзи", "Свой шрифт в ленте, Twemoji, Noto или свои эмодзи"},
-            {"link", "ByeDPI", "Обход блокировки прямо в телефоне, включается сам, если сервер не отвечает"},
-            {"play", "Шахматы Mittens", "Мини-игра за бейджик «Шах и мат», до 10 января"},
-            {"motion", "Анимации", "Motion blur, набор текста, падающий снег, новые переключатели"},
-            {"palette", "Иконки и аватарки", "Новые значки приложения и формы аватарок"},
-            {"group", "Бейджики", "До четырёх у имени, какие показывать, решаете вы"},
-            {"folder", "Файлы", "Плагины и стили открываются через «Открыть через»"}};
+            {"mic", "Голосовой ввод", "Русский, украинский, казахский и английский, прямо в телефоне"},
+            {"style", "Кнопки по стилю", "Печенья, вспышки и свои углы у кнопок самого YouTube"},
+            {"star", "Статусы", "Supporter, VIP и Premium за Telegram Stars: значок и плашка у ника"},
+            {"check", "Память", "Защита от зависаний, когда видеопамять начинает утекать"}};
 
     static void offer(Activity activity) {
         if (showing || Updates.VERSION.equals(Style.prefs(activity).getString(SEEN, ""))) return;
@@ -76,7 +71,7 @@ final class News {
         TextView title = words(c, "Что нового", 26, true);
         title.setPadding(px(c, 8), 0, 0, 0);
         panel.addView(title);
-        TextView version = words(c, "KitsuTube " + Updates.VERSION + " «Шах и мат»", 14, false);
+        TextView version = words(c, "KitsuTube " + Updates.VERSION, 14, false);
         version.setTextColor(Style.accent(c) | 0xFF000000);
         version.setPadding(px(c, 8), px(c, 2), 0, px(c, 12));
         panel.addView(version);
