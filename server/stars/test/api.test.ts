@@ -77,7 +77,7 @@ describe("api", () => {
     const first = await call(e, "/v1/badges");
     const etag = first.headers.get("etag")!;
     expect((await read(first)).badges).toEqual([{
-      uid: "someone", tier: "premium", rights: { badge: true, title: true, gradient: true }, title: "VIP", nick_gradient: null,
+      uid: "someone", tier: "premium", rights: { badge: true, title: true, gradient: true }, title: "Premium", nick_gradient: null,
     }]);
     expect((await call(e, "/v1/badges", { headers: { "if-none-match": etag } })).status).toBe(304);
   });

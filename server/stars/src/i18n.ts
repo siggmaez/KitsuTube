@@ -43,7 +43,7 @@ const en: typeof ru = {
   start: "This is the KitsuTube bot. Support the project with Telegram Stars and get a status in the mod.\n\n/buy — statuses and prices\n/status — your status\n/link — link your channel in KitsuTube\n/lang — language\n/help — all commands",
   help: "/buy — buy a status\n/status — your status\n/link CODE — link a channel\n/unlink — unlink it\n/testers — the testers’ group (Premium)\n/refund_request — ask for a refund\n/terms — terms\n/paysupport — payment help\n/lang — Русский / English",
   terms: "This is a digital status in KitsuTube, bought once, for good. It cannot be exchanged for money. Refunds on request within 3 days (/refund_request), decided by an administrator.",
-  buy: "Choose a status. A higher one includes the lower ones; upgrading costs the difference.\n\n• Supporter — the supporter badge\n• VIP — the badge and a “VIP” title by your name\n• Premium — all of that, the testers’ group and a gradient on your name (coming later)",
+  buy: "Choose a status. A higher one includes the lower ones; upgrading costs the difference.\n\n• Supporter — the supporter badge\n• VIP — the badge and a “VIP” title by your name\n• Premium — all of that with a “Premium” title instead, the testers’ group and a gradient on your name (coming later)",
   have: "You have",
   invoice: "The “{name}” status in KitsuTube. Bought once, for good.",
   already: "You already have this status or a higher one, there is nothing to pay.",

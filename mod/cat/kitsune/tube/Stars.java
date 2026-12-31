@@ -55,6 +55,12 @@ public final class Stars {
         return r == null ? 0 : r;
     }
 
+    /** The word shown by a channel's name: VIP and premium have one, a supporter has none. */
+    static String title(String handle) {
+        int r = rank(handle);
+        return r >= 3 ? "Premium" : r == 2 ? "VIP" : null;
+    }
+
     /** A channel's badges with the supporter's added when its status gives one. */
     static int[] with(String handle, int[] kinds) {
         if (rank(handle) < 1) return kinds;

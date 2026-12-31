@@ -5,7 +5,7 @@ import { sign } from "./sign";
 /** What one channel's row says. The gradient is not made yet: the field is here so it can be. */
 function card(uid: string, rank: number) {
   const r = rights(rank);
-  return { uid, tier: tierOfRank(rank), rights: r, title: r.title ? "VIP" : null, nick_gradient: null as null };
+  return { uid, tier: tierOfRank(rank), rights: r, title: !r.title ? null : rank >= 3 ? "Premium" : "VIP", nick_gradient: null as null };
 }
 
 async function signed(env: Env, value: unknown, headers: Record<string, string> = {}, status = 200) {

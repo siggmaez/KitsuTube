@@ -45,6 +45,8 @@ public final class Badges {
 
     // handle (lower case) -> its kinds, up to four, and the channel's name -> the same
     private static volatile Map<String, int[]> handles = new HashMap<>(), names = new HashMap<>();
+    // the channel's name -> its handle: a status is kept by handle, a video shows the name
+    private static volatile Map<String, String> owners = new HashMap<>();
     private static final Bitmap[] pictures = new Bitmap[KINDS.length];
     private static volatile boolean on = true;
     private static long asked = -EVERY;
@@ -87,16 +89,21 @@ public final class Badges {
         try {
             JSONArray all = new JSONObject(text).getJSONArray("badges");
             Map<String, int[]> byHandle = new HashMap<>(), byName = new HashMap<>();
+            Map<String, String> who = new HashMap<>();
             for (int i = 0; i < all.length(); i++) {
                 JSONObject one = all.getJSONObject(i);
                 int[] kind = kinds(one);
                 if (kind.length == 0) continue;
                 byHandle.put(one.getString("h").toLowerCase(Locale.ROOT), kind);
                 String name = one.optString("n", "");
-                if (name.length() >= 3) byName.put(name, kind);
+                if (name.length() >= 3) {
+                    byName.put(name, kind);
+                    who.put(name, one.getString("h").toLowerCase(Locale.ROOT));
+                }
             }
             handles = byHandle;
             names = byName;
+            owners = who;
             return true;
         } catch (Exception broken) {
             return false;
@@ -163,6 +170,7 @@ public final class Badges {
             if (kind == null) continue;
             if (with == null) with = new SpannableStringBuilder(text);
             put(c, with, stop, kind);
+            title(with, i, Stars.title(handle), Title.belongsBelow(text.subSequence(start, end).toString()));
         }
         if (with != null || names.isEmpty()) return with;
         String line = text.subSequence(start, end).toString();
@@ -172,8 +180,12 @@ public final class Badges {
         String name = line.substring(0, stop).trim();
         int[] kind = names.get(name);
         if (kind == null) return null;
+        String owner = owners.get(name);
+        if (owner != null) kind = Stars.with(owner, kind);
         with = new SpannableStringBuilder(text);
-        put(c, with, start + line.indexOf(name) + name.length(), kind);
+        int at = start + line.indexOf(name);
+        put(c, with, at + name.length(), kind);
+        if (owner != null) title(with, at, Stars.title(owner), Title.belongsBelow(line));
         return with;
     }
 
@@ -250,6 +262,13 @@ public final class Badges {
             text.insert(at + 1 + i, "\uFFFC");
             text.setSpan(new Badge(c, kinds[i]), at + 1 + i, at + 2 + i, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+    }
+
+    /** Puts the status's word over or under a name: the name's first letter carries it. */
+    private static void title(SpannableStringBuilder text, int at, String word, boolean below) {
+        if (word == null) return;
+        int end = at + Character.charCount(Character.codePointAt(text, at));
+        text.setSpan(new Title(word, below), at, end, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /** Drawn in the text, a little taller than the letters. */
