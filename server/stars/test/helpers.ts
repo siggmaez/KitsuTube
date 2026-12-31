@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { makeBot } from "../src/bot";
 import type { Env } from "../src/config";
@@ -9,7 +9,8 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 /** D1 as far as the bot uses it, over a real SQLite with the real migrations. */
 export function database(): D1Database {
   const sql = new DatabaseSync(":memory:");
-  sql.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const folder = new URL("../migrations/", import.meta.url);
+  for (const file of readdirSync(folder).sort()) sql.exec(readFileSync(new URL(file, folder), "utf8"));
   const prepare = (query: string, values: unknown[] = []): any => ({
     bind: (...v: unknown[]) => prepare(query, v),
     first: async () => sql.prepare(query).get(...values) ?? null,
@@ -57,7 +58,8 @@ export function harness(e: Env = env()) {
   } as any, () => clock.now);
   bot.api.config.use(async (_prev, method, payload) => {
     calls.push({ method, payload });
-    return { ok: true, result: true } as any;
+    const result = method === "createChatInviteLink" ? { invite_link: "https://t.me/+x" } : true;
+    return { ok: true, result } as any;
   });
   let n = 0;
   const from = (id: number) => ({ id, is_bot: false, first_name: "u", language_code: "ru" });
@@ -71,6 +73,14 @@ export function harness(e: Env = env()) {
     count: (method: string) => calls.filter((c) => c.method === method).length,
     say: (id: number, text: string) => send({
       message: message(id, { text, entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] }),
+    }),
+    sayIn: (chat: number, id: number, text: string) => send({
+      message: message(id, { chat: { id: chat, type: "supergroup", title: "g" }, text,
+        entities: [{ type: "bot_command", offset: 0, length: text.length }] }),
+    }),
+    asks: (chat: number, id: number) => send({
+      chat_join_request: { chat: { id: chat, type: "supergroup", title: "g" }, from: from(id), user_chat_id: id, date: 0,
+        invite_link: { name: "premium" } },
     }),
     press: (id: number, data: string) => send({
       callback_query: { id: "c" + ++n, from: from(id), chat_instance: "x", data, message: message(id, { text: "m" }) },

@@ -7,9 +7,9 @@ export const NAMES: Record<"ru" | "en", Record<Tier, string>> = {
 
 const ru = {
   start: "Это бот KitsuTube. Здесь можно поддержать проект звёздами Telegram и получить статус в моде.\n\n/buy — статусы и цены\n/status — ваш статус\n/link — привязать канал в KitsuTube\n/lang — язык\n/help — все команды",
-  help: "/buy — купить статус\n/status — ваш статус\n/link КОД — привязать канал\n/unlink — отвязать канал\n/refund_request — попросить возврат\n/terms — условия\n/paysupport — помощь с оплатой\n/lang — Русский / English",
+  help: "/buy — купить статус\n/status — ваш статус\n/link КОД — привязать канал\n/unlink — отвязать канал\n/testers — группа тестеров (Премиум)\n/refund_request — попросить возврат\n/terms — условия\n/paysupport — помощь с оплатой\n/lang — Русский / English",
   terms: "Это цифровой статус в KitsuTube, разовая покупка навсегда. Обмена на деньги нет. Возврат — по запросу в течение 3 дней (/refund_request), решение принимает администратор.",
-  buy: "Выберите статус. Высший включает всё из низших; переход оплачивается разницей цен.\n\n• Саппортер — значок саппортера\n• VIP — значок и титул «VIP» у ника\n• Премиум — всё это и градиент на нике (появится позже)",
+  buy: "Выберите статус. Высший включает всё из низших; переход оплачивается разницей цен.\n\n• Саппортер — значок саппортера\n• VIP — значок и титул «VIP» у ника\n• Премиум — всё это, вход в группу тестеров и градиент на нике (появится позже)",
   have: "У вас уже есть",
   invoice: "Статус «{name}» в KitsuTube. Разовая покупка навсегда.",
   already: "У вас уже есть этот статус или выше, платить не нужно.",
@@ -33,13 +33,17 @@ const ru = {
   support: "Если с оплатой что-то не так, используйте /refund_request или напишите администратору в группе KitsuTube.",
   error: "Что-то пошло не так. Попробуйте ещё раз чуть позже.",
   lang: "Выберите язык / Choose a language",
+  testers: "Вам открыта группа тестеров KitsuTube. Нажмите кнопку и подайте заявку — я приму её сам.",
+  testersButton: "Войти в группу тестеров",
+  testersNo: "Группа тестеров открыта тем, у кого Премиум: /buy",
+  testersLater: "Пока не получилось сделать приглашение. Напишите администратору (/paysupport).",
 };
 
 const en: typeof ru = {
   start: "This is the KitsuTube bot. Support the project with Telegram Stars and get a status in the mod.\n\n/buy — statuses and prices\n/status — your status\n/link — link your channel in KitsuTube\n/lang — language\n/help — all commands",
-  help: "/buy — buy a status\n/status — your status\n/link CODE — link a channel\n/unlink — unlink it\n/refund_request — ask for a refund\n/terms — terms\n/paysupport — payment help\n/lang — Русский / English",
+  help: "/buy — buy a status\n/status — your status\n/link CODE — link a channel\n/unlink — unlink it\n/testers — the testers’ group (Premium)\n/refund_request — ask for a refund\n/terms — terms\n/paysupport — payment help\n/lang — Русский / English",
   terms: "This is a digital status in KitsuTube, bought once, for good. It cannot be exchanged for money. Refunds on request within 3 days (/refund_request), decided by an administrator.",
-  buy: "Choose a status. A higher one includes the lower ones; upgrading costs the difference.\n\n• Supporter — the supporter badge\n• VIP — the badge and a “VIP” title by your name\n• Premium — all of that and a gradient on your name (coming later)",
+  buy: "Choose a status. A higher one includes the lower ones; upgrading costs the difference.\n\n• Supporter — the supporter badge\n• VIP — the badge and a “VIP” title by your name\n• Premium — all of that, the testers’ group and a gradient on your name (coming later)",
   have: "You have",
   invoice: "The “{name}” status in KitsuTube. Bought once, for good.",
   already: "You already have this status or a higher one, there is nothing to pay.",
@@ -63,6 +67,10 @@ const en: typeof ru = {
   support: "If something is wrong with a payment, use /refund_request or write to an administrator in the KitsuTube group.",
   error: "Something went wrong. Please try again a bit later.",
   lang: "Выберите язык / Choose a language",
+  testers: "The KitsuTube testers’ group is open to you. Press the button and ask to join — I will approve it.",
+  testersButton: "Join the testers’ group",
+  testersNo: "The testers’ group is for Premium: /buy",
+  testersLater: "Could not make an invitation yet. Write to an administrator (/paysupport).",
 };
 
 export function t(lang: "ru" | "en", key: keyof typeof ru, values: Record<string, string> = {}): string {

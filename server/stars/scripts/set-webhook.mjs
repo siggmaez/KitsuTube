@@ -22,11 +22,11 @@ async function call(method, body) {
 await call("setWebhook", {
   url: `${WORKER_URL.replace(/\/$/, "")}/telegram`,
   secret_token: WEBHOOK_SECRET,
-  allowed_updates: ["message", "callback_query", "pre_checkout_query"],
+  allowed_updates: ["message", "callback_query", "pre_checkout_query", "chat_join_request"],
 });
 await call("setMyCommands", {
   commands: [
-    ["buy", "Статусы и цены"], ["status", "Мой статус"], ["link", "Привязать канал"], ["refund_request", "Запросить возврат"],
+    ["buy", "Статусы и цены"], ["status", "Мой статус"], ["link", "Привязать канал"], ["testers", "Группа тестеров (Премиум)"], ["refund_request", "Запросить возврат"],
     ["terms", "Условия"], ["paysupport", "Помощь с оплатой"], ["lang", "Язык / Language"], ["help", "Все команды"],
   ].map(([command, description]) => ({ command, description })),
 });

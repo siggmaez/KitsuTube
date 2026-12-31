@@ -3,6 +3,7 @@ import { admins, allowed, cost, isTier, price, rankOf, REFUND_WINDOW, TIERS, tie
 import * as data from "./db";
 import { NAMES, t } from "./i18n";
 import { refund } from "./refunds";
+import * as testers from "./testers";
 
 type Ctx = Context & { who: data.User };
 
@@ -19,6 +20,31 @@ const BATCH = 25;
 export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: () => number = Date.now) {
   const bot = new Bot<Ctx>(env.BOT_TOKEN, { botInfo });
   const db = env.DB;
+
+  // before anything else: whoever asks to join need never have talked to the bot
+  bot.on("chat_join_request", async (ctx) => {
+    const request = ctx.chatJoinRequest;
+    if (request.chat.id !== (await testers.group(db))) return;
+    if (await testers.eligible(db, request.from.id)) {
+      await ctx.approveChatJoinRequest(request.from.id);
+      await db.prepare("INSERT OR REPLACE INTO testers_joined (user_id, joined_at) VALUES (?, ?)")
+        .bind(request.from.id, now()).run();
+    } else if (request.invite_link?.name === testers.LINK_NAME) {
+      await ctx.declineChatJoinRequest(request.from.id);
+    }
+  });
+
+  // said by an administrator inside the group that is to be the testers' one
+  bot.command("testers_group", async (ctx) => {
+    if (!ctx.from || !admins(env).includes(ctx.from.id)) return;
+    if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
+      return void (await ctx.reply("Отправьте эту команду внутри группы тестеров."));
+    }
+    await testers.setGroup(db, ctx.chat.id);
+    await data.audit(db, ctx.from.id, "testers group", String(ctx.chat.id), now());
+    await ctx.reply("Готово: в эту группу теперь пускаю тех, у кого Премиум. Мне нужны права администратора: "
+      + "приглашать по ссылке и блокировать участников.");
+  });
 
   bot.use(async (ctx, next) => {
     const from = ctx.from;
@@ -52,7 +78,10 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
     const p = readPayload(s.invoice_payload);
     if (!p || s.currency !== "XTR") return;
     const result = await data.recordPayment(db, s.telegram_payment_charge_id, ctx.from.id, p.tier, s.total_amount, now());
-    if (result === "granted") await ctx.reply(t(ctx.who.lang, "paid", { name: NAMES[ctx.who.lang][p.tier] }));
+    if (result === "granted") {
+      await ctx.reply(t(ctx.who.lang, "paid", { name: NAMES[ctx.who.lang][p.tier] }));
+      await testers.invite(db, ctx.api, ctx.from.id);
+    }
     if (result === "surplus") {
       const back = await refund(db, ctx.api, s.telegram_payment_charge_id, now());
       if (back.result === "failed") throw new Error("surplus refund failed"); // Telegram will deliver again
@@ -62,6 +91,7 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
 
   bot.on("message:refunded_payment", async (ctx) => {
     await data.markRefunded(db, ctx.message.refunded_payment.telegram_payment_charge_id, now());
+    await testers.removeIfLost(db, ctx.api, ctx.from.id);
   });
 
   async function offer(ctx: Ctx) {
@@ -135,6 +165,12 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
     }));
   });
 
+  bot.command("testers", async (ctx) => {
+    const lang = ctx.who.lang;
+    if (!(await testers.eligible(db, ctx.from!.id))) return void (await ctx.reply(t(lang, "testersNo")));
+    if (!(await testers.invite(db, ctx.api, ctx.from!.id))) await ctx.reply(t(lang, "testersLater"));
+  });
+
   bot.command("refund_request", async (ctx) => {
     const lang = ctx.who.lang;
     const recent = (await data.paidBy(db, ctx.from!.id)).filter((p) => now() - p.created_at <= REFUND_WINDOW);
@@ -182,13 +218,15 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
     if (id === null) return;
     await data.grant(db, id, tier, now());
     await data.audit(db, ctx.from!.id, "grant " + tier, String(id), now());
-    await ctx.reply(`Выдано: ${id} — ${tier}`);
+    const sent = await testers.invite(db, ctx.api, id);
+    await ctx.reply(`Выдано: ${id} — ${tier}` + (sent ? ". Приглашение в группу тестеров отправлено." : ""));
   });
 
   admin.command("revoke", async (ctx) => {
     const id = await target(ctx, words(ctx)[0]);
     if (id === null) return;
     await data.revoke(db, id, now());
+    await testers.removeIfLost(db, ctx.api, id);
     await data.audit(db, ctx.from!.id, "revoke", String(id), now());
     await ctx.reply(`Статус снят: ${id}. Звёзды не возвращались — для этого /refund.`);
   });
@@ -227,6 +265,7 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
         upgraded: "Сначала верните более поздний апгрейд", failed: "Telegram отказал",
       }[done.result] + ": " + charge);
       if (done.result === "done") {
+        await testers.removeIfLost(db, ctx.api, done.user!);
         const lang = (await db.prepare("SELECT lang FROM users WHERE telegram_id = ?").bind(done.user!).first<{ lang: "ru" | "en" }>())?.lang ?? "ru";
         await ctx.api.sendMessage(done.user!, t(lang, "refunded", { name: NAMES[lang][done.tier as Tier] })).catch(() => undefined);
       }
