@@ -43,9 +43,9 @@ public final class Circles {
 
     public static void drawPath(Canvas canvas, Path path, Paint paint) {
         live = canvas.isHardwareAccelerated();
-        float[] c = picture(paint) ? circle(path) : null;
-        if (c != null && use("path", c[2])) canvas.drawPath(shape(c[0], c[1], c[2]), paint);
-        else canvas.drawPath(path, paint);
+        float[] c = circle(path);
+        if (c != null && picture(paint) && use("path", c[2])) canvas.drawPath(shape(c[0], c[1], c[2]), paint);
+        else if (c == null || picture(paint) || !Buttons.round(canvas, c[0], c[1], c[2], paint)) canvas.drawPath(path, paint);
     }
 
     public static void drawCircle(Canvas canvas, float x, float y, float r, Paint paint) {
@@ -53,7 +53,7 @@ public final class Circles {
         // a picture as paint, or a mask: a circle that fills its own bitmap exactly
         boolean mask = x == r && y == r && canvas.getWidth() == Math.round(2 * r) && canvas.getHeight() == canvas.getWidth();
         if ((picture(paint) || mask) && use(mask ? "mask" : "circle", r)) canvas.drawPath(shape(x, y, r), paint);
-        else canvas.drawCircle(x, y, r, paint);
+        else if (picture(paint) || mask || !Buttons.round(canvas, x, y, r, paint)) canvas.drawCircle(x, y, r, paint);
     }
 
     public static void drawRoundRect(Canvas canvas, RectF box, float rx, float ry, Paint paint) {
@@ -61,8 +61,10 @@ public final class Circles {
         float r = box.width() / 2;
         if (picture(paint) && round(box.width(), box.height(), rx) && use("round", r)) {
             canvas.drawPath(shape(box.centerX(), box.centerY(), r), paint);
-        } else {
-            canvas.drawRoundRect(box, rx, ry, paint);
+        } else if (picture(paint) || !round(box.width(), box.height(), rx)
+                || !Buttons.round(canvas, box.centerX(), box.centerY(), r, paint)) {
+            float corner = Buttons.corner(box.width(), box.height(), rx, paint);
+            canvas.drawRoundRect(box, corner, corner == rx ? ry : corner, paint);
         }
     }
 
@@ -72,17 +74,20 @@ public final class Circles {
         float r = (right - left) / 2;
         if (picture(paint) && round(right - left, bottom - top, rx) && use("round", r)) {
             canvas.drawPath(shape(left + r, top + r, r), paint);
-        } else {
-            canvas.drawRoundRect(left, top, right, bottom, rx, ry, paint);
+        } else if (picture(paint) || !round(right - left, bottom - top, rx)
+                || !Buttons.round(canvas, left + r, top + r, r, paint)) {
+            float corner = Buttons.corner(right - left, bottom - top, rx, paint);
+            canvas.drawRoundRect(left, top, right, bottom, corner, corner == rx ? ry : corner, paint);
         }
     }
 
     public static void drawOval(Canvas canvas, RectF box, Paint paint) {
         live = canvas.isHardwareAccelerated();
         float r = box.width() / 2;
-        if (picture(paint) && Math.abs(box.width() - box.height()) < 2 && use("oval", r)) {
+        boolean even = Math.abs(box.width() - box.height()) < 2;
+        if (picture(paint) && even && use("oval", r)) {
             canvas.drawPath(shape(box.centerX(), box.centerY(), r), paint);
-        } else {
+        } else if (picture(paint) || !even || !Buttons.round(canvas, box.centerX(), box.centerY(), r, paint)) {
             canvas.drawOval(box, paint);
         }
     }

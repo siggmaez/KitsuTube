@@ -352,6 +352,8 @@ public final class SettingsActivity extends Activity {
         group(go("motion", "Волнистая полоска",
                 Style.prefs(this).getBoolean("wave", true) ? "Волны: " + Wave.LENGTHS[Wave.length(this)]
                         + " · высота: " + Wave.HEIGHTS[Wave.high(this)] : "Выключена", WAVE));
+        section("Кнопки YouTube");
+        buttonShapes();
         section("Аватарки");
         group(go("palette", "Форма аватарок", Shapes.NAMES[Shapes.shape(this)]
                 + (Style.prefs(this).getBoolean("avatar_spin", false) ? " · крутятся" : ""), AVATARS));
@@ -797,6 +799,25 @@ public final class SettingsActivity extends Activity {
                 }));
         note("Действует на аватарки в ленте, под видео и в комментариях. У круга вращения не видно. "
                 + "Вернитесь в ленту и пролистайте.");
+    }
+
+    /** The shape of YouTube's own round buttons: the style's, or one picked. */
+    private void buttonShapes() {
+        int chosen = Style.prefs(this).getInt("button_shape", -1);
+        int[] offered = {-1, 0, 1, 2, 4, 5, 6, 8};
+        View[] rows = new View[offered.length];
+        for (int i = 0; i < offered.length; i++) {
+            final int choice = offered[i];
+            String name = choice < 0 ? "Как у стиля: " + Shapes.NAMES[Buttons.usual(Style.get(this))]
+                    : choice == 0 ? "Круг (как в YouTube)" : Shapes.NAMES[choice];
+            rows[i] = option("palette", name, null, chosen == choice, () -> {
+                Style.put(this, "button_shape", choice);
+                show(false);
+            });
+        }
+        group(rows);
+        note("Меняются круглые кнопки самого YouTube; в стилях с углами меняются и длинные. "
+                + "Кнопки, нарисованные иначе, остаются прежними.");
     }
 
     private void shapes() {
