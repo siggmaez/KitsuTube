@@ -1318,6 +1318,7 @@ public final class SettingsActivity extends Activity {
         group(toggle("motion", "Шлейф у видео", "Прошлые кадры оставляют за движением мягкий след",
                 Motion.on(this), on -> {
                     Style.prefs(this).edit().putBoolean("video_blur", on).apply();
+                    Leak.forget(this);
                     show(false);
                 }));
         if (Motion.on(this)) {
@@ -1381,6 +1382,7 @@ public final class SettingsActivity extends Activity {
     private View choice(String key, int value, int now, String name, String note) {
         return option("contrast", name, note, value == now, () -> {
             Style.put(this, key, value);
+            if (key.equals("ambient")) Leak.forget(this);
             show(false);
         });
     }
