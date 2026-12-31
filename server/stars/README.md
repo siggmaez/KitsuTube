@@ -49,3 +49,5 @@ Webhook вручную: `BOT_TOKEN`, `WEBHOOK_SECRET`, `WORKER_URL` в окру�
 ## Тесты
 
 `.github/workflows/tests.yml`: проверка типов и vitest на настоящем SQLite с миграциями.
+
+Деплой запускается только тогда, когда push в `main` меняет что-то в `server/stars/`.
