@@ -20,15 +20,15 @@ const out = new Writable({ write(chunk, _, done) {
 const copied = () => (spawnSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"], { encoding: "utf8" }).stdout ?? "").trim();
 const rl = createInterface({ input: process.stdin, output: out, terminal: true });
 const ask = (words, secret = false) => new Promise((done) => {
-  process.stdout.write(words);
-  hide = secret;
-  rl.question("", (answer) => {
+  // the question goes to rl, which would otherwise wipe the line it was written on
+  rl.question(words, (answer) => {
     hide = false;
     let value = answer.trim();
     if (secret && !value) value = copied();
     if (secret) process.stdout.write(`\n(принято, знаков: ${value.length})\n`);
     done(value);
   });
+  hide = secret;
 });
 const stop = (words) => { console.log("\n" + words); process.exit(1); };
 
