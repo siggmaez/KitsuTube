@@ -131,7 +131,9 @@ public final class Stars {
     }
 
     /** A one-time code for a channel, to be sent to the bot. Call off the main thread. */
-    static String code(String handle) throws Exception {
+    static String code(String typed) throws Exception {
+        // the server writes a handle bare and in small letters: send and compare it that way
+        String handle = typed.trim().replaceFirst("^.*@", "").toLowerCase(Locale.ROOT);
         HttpURLConnection link = open("/v1/link/start");
         try {
             link.setRequestMethod("POST");
@@ -140,6 +142,8 @@ public final class Stars {
             try (OutputStream out = link.getOutputStream()) {
                 out.write(new JSONObject().put("uid", handle).toString().getBytes(StandardCharsets.UTF_8));
             }
+            int status = link.getResponseCode();
+            if (status != 200) throw new java.io.IOException("сервер ответил " + status);
             String text = body(link);
             if (!signed(text, link.getHeaderField("x-signature"))) throw new java.io.IOException("подпись не сошлась");
             JSONObject answer = new JSONObject(text);

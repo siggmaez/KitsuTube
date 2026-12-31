@@ -1147,7 +1147,7 @@ public final class SettingsActivity extends Activity {
             try {
                 code = Stars.code(handle);
             } catch (Exception failed) {
-                android.util.Log.w("KitsuTube", "stars: " + failed.getClass().getSimpleName());
+                android.util.Log.w("KitsuTube", "stars: " + failed.getClass().getSimpleName() + " " + failed.getMessage());
             }
             final String got = code;
             runOnUiThread(() -> {
