@@ -170,7 +170,7 @@ public final class Badges {
             if (kind == null) continue;
             if (with == null) with = new SpannableStringBuilder(text);
             put(c, with, stop, kind);
-            title(with, i, Stars.title(handle), Title.belongsBelow(text.subSequence(start, end).toString()));
+            title(with, stop + 1 + kind.length, Stars.title(handle));
         }
         if (with != null || names.isEmpty()) return with;
         String line = text.subSequence(start, end).toString();
@@ -183,9 +183,10 @@ public final class Badges {
         String owner = owners.get(name);
         if (owner != null) kind = Stars.with(owner, kind);
         with = new SpannableStringBuilder(text);
-        int at = start + line.indexOf(name);
-        put(c, with, at + name.length(), kind);
-        if (owner != null) title(with, at, Stars.title(owner), Title.belongsBelow(line));
+        int at = start + line.indexOf(name) + name.length();
+        put(c, with, at, kind);
+        // only in a feed's line: a name on its own may be the profile's heading, and its handle has the label
+        if (owner != null && gap > 0) title(with, at + 1 + kind.length, Stars.title(owner));
         return with;
     }
 
@@ -264,11 +265,11 @@ public final class Badges {
         }
     }
 
-    /** Puts the status's word over or under a name: the name's first letter carries it. */
-    private static void title(SpannableStringBuilder text, int at, String word, boolean below) {
+    /** Puts the status's label after a name's badges. */
+    private static void title(SpannableStringBuilder text, int at, String word) {
         if (word == null) return;
-        int end = at + Character.charCount(Character.codePointAt(text, at));
-        text.setSpan(new Title(word, below), at, end, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.insert(at, "\u00A0\uFFFC");
+        text.setSpan(new Title(word), at + 1, at + 2, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /** Drawn in the text, a little taller than the letters. */
