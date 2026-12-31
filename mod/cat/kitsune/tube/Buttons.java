@@ -9,6 +9,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.util.Log;
 
 final class Buttons {
@@ -69,18 +70,58 @@ final class Buttons {
         return true;
     }
 
-    /** The corner a long button is to have, in px, or the one it asked for. */
-    static float corner(float width, float height, float radius, Paint paint) {
+    /**
+     * Draws a long button (a pill) in the style: a cookie's soft waves or a burst's teeth along its
+     * edge, or the style's corners. False to draw it as it was.
+     */
+    static boolean longer(Canvas canvas, float left, float top, float right, float bottom, float radius,
+                          Paint paint) {
         Context c = Watch.context;
-        if (c == null || !solid(paint) || radius < height / 2 - 1 || width < height * 1.25f) return radius;
+        float width = right - left, height = bottom - top;
+        if (c == null || !solid(paint) || radius < height / 2 - 1 || width < height) return false;
         float dp = c.getResources().getDisplayMetrics().density;
-        if (height < 24 * dp || height > 56 * dp) return radius;
-        float own = corner(Style.get(c));
-        if (own < 0) return radius;
+        if (height < 24 * dp || height > 56 * dp) return false;
+        int shape = shape(c);
+        boolean cookie = shape >= 4 && shape <= 8, burst = shape == 2 || shape == 9;
+        float corner = shape == 1 && corner(Style.get(c)) < 0 ? 8f : corner(Style.get(c));
+        if (!cookie && !burst && corner < 0) return false;
+        synchronized (shaped) {
+            if (cookie || burst) {
+                wavy(shaped, left, top, right, bottom, height * (burst ? 0.085f : 0.065f),
+                        height * (burst ? 0.30f : 0.46f), burst);
+                canvas.drawPath(shaped, paint);
+            } else {
+                canvas.drawRoundRect(left, top, right, bottom, corner * dp, corner * dp, paint);
+            }
+        }
         if (!toldLong) {
             toldLong = true;
-            Log.i("KitsuTube", "button: long " + (int) (width / dp) + "x" + (int) (height / dp) + "dp");
+            Log.i("KitsuTube", "button: long " + (int) (width / dp) + "x" + (int) (height / dp) + "dp, shape " + shape);
         }
-        return own * dp;
+        return true;
+    }
+
+    /** A pill whose edge goes in and out: softly, or in sharp teeth. It stays inside its box. */
+    private static void wavy(Path into, float left, float top, float right, float bottom, float deep,
+                             float length, boolean sharp) {
+        Path pill = new Path();
+        float half = (bottom - top) / 2 - deep / 2;
+        pill.addRoundRect(left + deep / 2, top + deep / 2, right - deep / 2, bottom - deep / 2, half, half,
+                Path.Direction.CW);
+        PathMeasure along = new PathMeasure(pill, true);
+        float whole = along.getLength();
+        int waves = Math.max(6, Math.round(whole / length)), steps = waves * (sharp ? 2 : 12);
+        float[] at = new float[2], way = new float[2];
+        into.reset();
+        for (int i = 0; i < steps; i++) {
+            along.getPosTan(whole * i / steps, at, way);
+            float out = sharp ? (i % 2 == 0 ? deep / 2 : -deep / 2)
+                    : deep / 2 * (float) Math.cos(Math.PI * 2 * i / 12);
+            // clockwise on the screen, so the outside is to the left of the way along
+            float x = at[0] + way[1] * out, y = at[1] - way[0] * out;
+            if (i == 0) into.moveTo(x, y);
+            else into.lineTo(x, y);
+        }
+        into.close();
     }
 }

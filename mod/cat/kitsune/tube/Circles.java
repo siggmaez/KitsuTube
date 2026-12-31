@@ -63,8 +63,9 @@ public final class Circles {
             canvas.drawPath(shape(box.centerX(), box.centerY(), r), paint);
         } else if (picture(paint) || !round(box.width(), box.height(), rx)
                 || !Buttons.round(canvas, box.centerX(), box.centerY(), r, paint)) {
-            float corner = Buttons.corner(box.width(), box.height(), rx, paint);
-            canvas.drawRoundRect(box, corner, corner == rx ? ry : corner, paint);
+            if (!Buttons.longer(canvas, box.left, box.top, box.right, box.bottom, rx, paint)) {
+                canvas.drawRoundRect(box, rx, ry, paint);
+            }
         }
     }
 
@@ -76,8 +77,9 @@ public final class Circles {
             canvas.drawPath(shape(left + r, top + r, r), paint);
         } else if (picture(paint) || !round(right - left, bottom - top, rx)
                 || !Buttons.round(canvas, left + r, top + r, r, paint)) {
-            float corner = Buttons.corner(right - left, bottom - top, rx, paint);
-            canvas.drawRoundRect(left, top, right, bottom, corner, corner == rx ? ry : corner, paint);
+            if (!Buttons.longer(canvas, left, top, right, bottom, rx, paint)) {
+                canvas.drawRoundRect(left, top, right, bottom, rx, ry, paint);
+            }
         }
     }
 
