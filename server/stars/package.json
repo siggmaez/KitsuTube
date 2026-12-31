@@ -1,0 +1,17 @@
+{
+  "name": "kitsutube-stars",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": { "grammy": "1.48.1" },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261229.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

@@ -1,0 +1,19 @@
+// The Telegram Stars bot and the status API of KitsuTube. Deployed by .github/workflows/deploy.yml,
+// which creates the database when there is none and puts its id here.
+{
+  "name": "kitsutube-stars",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "kitsutube-stars", "database_id": "DATABASE_ID", "migrations_dir": "migrations" }
+  ],
+  // prices in Telegram Stars
+  "vars": { "PRICE_SUPPORTER": "100", "PRICE_VIP": "300", "PRICE_PREMIUM": "700" },
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LINK_LIMIT", "namespace_id": "4102", "simple": { "limit": 10, "period": 60 } },
+    { "name": "BOT_LIMIT", "namespace_id": "4103", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

@@ -1,0 +1,27 @@
+name: tests
+
+on:
+  push:
+    paths: ["server/stars/**", ".github/workflows/tests.yml"]
+  pull_request:
+    paths: ["server/stars/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  stars:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/stars
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      # the Worker is bundled as for a deploy, without one
+      - run: npx wrangler deploy --dry-run --outdir dist
