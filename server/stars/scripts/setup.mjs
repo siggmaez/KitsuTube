@@ -9,15 +9,25 @@ import { Writable } from "node:stream";
 
 const REPO = "siggmaez/KitsuTube";
 let hide = false;
-const out = new Writable({ write(chunk, _, done) { if (!hide) process.stdout.write(chunk); done(); } });
+// while a token is typed or pasted, a star for each sign, so that it is seen to arrive
+const out = new Writable({ write(chunk, _, done) {
+  const text = String(chunk);
+  if (!hide) process.stdout.write(chunk);
+  else if (!/[\x00-\x1f\x7f]/.test(text)) process.stdout.write("*".repeat(text.length));
+  done();
+} });
+/** What was copied, so that nothing has to be pasted into the window at all. */
+const copied = () => (spawnSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"], { encoding: "utf8" }).stdout ?? "").trim();
 const rl = createInterface({ input: process.stdin, output: out, terminal: true });
 const ask = (words, secret = false) => new Promise((done) => {
   process.stdout.write(words);
   hide = secret;
   rl.question("", (answer) => {
     hide = false;
-    if (secret) process.stdout.write("(принято, на экране не показано)\n");
-    done(answer.trim());
+    let value = answer.trim();
+    if (secret && !value) value = copied();
+    if (secret) process.stdout.write(`\n(принято, знаков: ${value.length})\n`);
+    done(value);
   });
 });
 const stop = (words) => { console.log("\n" + words); process.exit(1); };
@@ -33,7 +43,7 @@ async function get(url, headers) {
 if (spawnSync("gh", ["auth", "status"]).status !== 0) stop("Сначала войдите в GitHub командой: gh auth login");
 
 console.log("\n=== Шаг 1 из 2: бот ===\nВ @BotFather отправьте /revoke, выберите бота и скопируйте НОВЫЙ токен.");
-const bot = await ask("Вставьте токен бота (правой кнопкой мыши) и нажмите Enter: ", true);
+const bot = await ask("Скопируйте токен и просто нажмите Enter (вставлять не нужно): ", true);
 const me = await get(`https://api.telegram.org/bot${bot}/getMe`);
 if (!me.ok) stop("Telegram не принял этот токен. Запустите ещё раз и вставьте новый.");
 const name = me.result.username;
@@ -56,7 +66,7 @@ console.log(`
 3. Нажмите + Add more и выберите: Account, D1, Edit.
 4. Account Resources: ваш аккаунт. Zone Resources: All zones.
 5. Continue to summary -> Create Token -> Copy.`);
-const cf = await ask("Вставьте токен Cloudflare и нажмите Enter: ", true);
+const cf = await ask("Скопируйте токен и просто нажмите Enter (вставлять не нужно): ", true);
 const auth = { authorization: `Bearer ${cf}` };
 const accounts = await get("https://api.cloudflare.com/client/v4/accounts", auth);
 if (!accounts.success || !accounts.result.length) stop("Cloudflare не принял этот токен.");
