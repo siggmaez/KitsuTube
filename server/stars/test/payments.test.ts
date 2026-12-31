@@ -26,6 +26,17 @@ describe("paying", () => {
     expect(cost(env(), 2, "premium")).toBe(400);
   });
 
+  it("takes the sale off the invoice, the upgrade and the checkout", async () => {
+    const h = harness({ ...env(), DISCOUNT: "60" });
+    await h.press(5, "buy:supporter");
+    expect(h.last("sendInvoice")).toMatchObject({ payload: "t1:supporter:0:5", prices: [{ amount: 40 }] });
+    await h.checkout(5, "t1:supporter:0:5", 100);
+    expect(h.last("answerPreCheckoutQuery").ok).toBe(false);
+    await h.paid(5, "t1:supporter:0:5", 40, "ch1");
+    await h.press(5, "buy:premium");
+    expect(h.last("sendInvoice")).toMatchObject({ prices: [{ amount: 240 }] });
+  });
+
   it("sends no invoice and refuses checkout for what one already has", async () => {
     const h = harness();
     await h.paid(5, "t1:vip:0:5", 300, "ch1");

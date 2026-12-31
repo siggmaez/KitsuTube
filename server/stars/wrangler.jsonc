@@ -9,8 +9,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "kitsutube-stars", "database_id": "DATABASE_ID", "migrations_dir": "migrations" }
   ],
-  // prices in Telegram Stars
-  "vars": { "PRICE_SUPPORTER": "100", "PRICE_VIP": "300", "PRICE_PREMIUM": "700" },
+  // prices in Telegram Stars; DISCOUNT is the percent off them, "0" ends the sale
+  "vars": { "PRICE_SUPPORTER": "100", "PRICE_VIP": "300", "PRICE_PREMIUM": "700", "DISCOUNT": "60" },
   "ratelimits": [
     { "name": "API_LIMIT", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } },
     { "name": "LINK_LIMIT", "namespace_id": "4102", "simple": { "limit": 10, "period": 60 } },

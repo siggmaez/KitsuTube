@@ -10,6 +10,8 @@ export interface Env {
   PRICE_SUPPORTER?: string;
   PRICE_VIP?: string;
   PRICE_PREMIUM?: string;
+  /** Percent taken off every price, 1–99; empty or 0 for no sale. */
+  DISCOUNT?: string;
   API_LIMIT?: RateLimit;
   LINK_LIMIT?: RateLimit;
   BOT_LIMIT?: RateLimit;
@@ -25,7 +27,17 @@ export const tierOfRank = (rank: number): Tier | null => TIERS[rank - 1] ?? null
 
 const DEFAULTS: Record<Tier, number> = { supporter: 100, vip: 300, premium: 700 };
 
+export function discount(env: Env): number {
+  const off = Number(env.DISCOUNT);
+  return Number.isInteger(off) && off > 0 && off < 100 ? off : 0;
+}
+
+/** What a tier costs today: its price less the sale. */
 export function price(env: Env, tier: Tier): number {
+  return Math.max(1, Math.round((fullPrice(env, tier) * (100 - discount(env))) / 100));
+}
+
+export function fullPrice(env: Env, tier: Tier): number {
   const set = Number({ supporter: env.PRICE_SUPPORTER, vip: env.PRICE_VIP, premium: env.PRICE_PREMIUM }[tier]);
   return Number.isInteger(set) && set > 0 ? set : DEFAULTS[tier];
 }

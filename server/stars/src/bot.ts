@@ -1,5 +1,5 @@
 import { Bot, InlineKeyboard, type BotConfig, type Context } from "grammy";
-import { admins, allowed, cost, isTier, price, rankOf, REFUND_WINDOW, TIERS, tierOfRank, type Env, type Tier } from "./config";
+import { admins, allowed, cost, discount, isTier, price, rankOf, REFUND_WINDOW, TIERS, tierOfRank, type Env, type Tier } from "./config";
 import * as data from "./db";
 import { NAMES, t } from "./i18n";
 import { refund } from "./refunds";
@@ -99,11 +99,16 @@ export function makeBot(env: Env, botInfo?: BotConfig<Context>["botInfo"], now: 
     const have = await data.rankNow(db, ctx.from!.id);
     const keys = new InlineKeyboard();
     for (const tier of TIERS) {
-      const label = rankOf(tier) <= have ? `✓ ${NAMES[lang][tier]}` : `${NAMES[lang][tier]} — ${cost(env, have, tier)} ⭐`;
+      let label = `✓ ${NAMES[lang][tier]}`;
+      if (rankOf(tier) > have) {
+        label = `${NAMES[lang][tier]} — ${cost(env, have, tier)} ⭐`;
+        if (discount(env)) label += ` (${t(lang, "was")} ${cost({ ...env, DISCOUNT: "" }, have, tier)})`;
+      }
       keys.text(label, `buy:${tier}`).row();
     }
     const had = tierOfRank(have);
-    await ctx.reply(t(lang, "buy") + (had ? `\n\n${t(lang, "have")}: ${NAMES[lang][had]}` : "") + "\n\n" + t(lang, "terms"),
+    const sale = discount(env) ? t(lang, "sale", { off: String(discount(env)) }) + "\n\n" : "";
+    await ctx.reply(sale + t(lang, "buy") + (had ? `\n\n${t(lang, "have")}: ${NAMES[lang][had]}` : "") + "\n\n" + t(lang, "terms"),
       { reply_markup: keys });
   }
 
