@@ -108,6 +108,10 @@ final class Motion extends Drawable implements Runnable {
             host = (ViewGroup) picture.getParent();
             host.getOverlay().add(this);
         }
+        if (Leak.stop(activity)) {
+            off();
+            return;
+        }
         if (!waiting) grab();
         handler.postDelayed(this, 16);
     }

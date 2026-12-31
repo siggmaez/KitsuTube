@@ -194,6 +194,13 @@ final class Glow extends View implements Runnable {
         // a panel or a popup over the page is not to be lit through
         if (++looked % 8 == 0 || fresh) covered = panel(getRootView());
         setVisibility(covered ? INVISIBLE : VISIBLE);
+        if (Leak.stop(getContext())) {
+            frame = null;
+            sharp = null;
+            running = false;
+            invalidate();
+            return;
+        }
         if (!waiting) grab();
         // the continuation has to move with the video, a glow need not
         handler.postDelayed(this, mode != 2 ? 80 : quality == 0 ? 33 : 16);
