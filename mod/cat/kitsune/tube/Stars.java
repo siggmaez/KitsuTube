@@ -29,7 +29,7 @@ public final class Stars {
 
     static final String SERVER = "https://kitsutube-stars.sonic-nurali.workers.dev";
     /** The public half of the key the Worker signs with (scripts/gen-keys.mjs). Not a secret. */
-    static final String KEY = "";
+    static final String KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7rfMKqk+Z3ZHFBR3sNuslTCJLy7s+0OShtwnBGmC7IsWtEl/Y2e2dlXFD3VCo+OtIT2x48I/FNS08V1crESVHA==";
     /** The bot's user name without "@"; with it the code can be sent by a press. */
     static final String BOT = "";
 
