@@ -89,7 +89,7 @@ public final class Wave {
         report(c, canvas);
         if (c != null) Skips.bar(canvas, c, left, top, right, bottom);
         if (c == null || height <= 0 || right - left < height * 2 || !Style.prefs(c).getBoolean("wave", true)
-                || !played(paint)) {
+                || paint != null && paint.getXfermode() != null || !played(paint)) {
             return false;
         }
         // a gradient piece can be wider than what shows of it

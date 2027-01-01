@@ -454,14 +454,14 @@ public final class Hook {
 
     /** The player's time bar (jla in 21.35.448) drawing itself. */
     private static boolean isTimeBar(Method method) {
-        // jla is the bar; jli draws each of its pieces (the whole of it, or one chapter);
-        // pkr draws the gradient of the played part (cJ), and in a bar with chapters the pieces
-        // of each one (cK)
-        return (method.getDefiningClass().equals("Ljla;") && method.getName().equals("onDraw")
-                || method.getDefiningClass().equals("Lpkr;")
-                        && (method.getName().equals("cJ") || method.getName().equals("cK"))
-                || method.getDefiningClass().equals("Ljli;") && method.getName().equals("b")
-                && method.getParameterTypes().size() == 1) && method.getImplementation() != null;
+        // jla is the bar. Each of its pieces (the whole of it, or one chapter) is drawn by one of
+        // jlf, jlg, jlh and jli, and those lean on pkr: cJ the gradient of the played part, cK, cL
+        // and cM the pieces of a bar with chapters
+        String type = method.getDefiningClass(), name = method.getName();
+        boolean bar = type.equals("Ljla;") && name.equals("onDraw");
+        boolean helper = type.equals("Lpkr;") && name.matches("c[JKLM]");
+        boolean piece = type.matches("Ljl[fghi];") && name.equals("b") && method.getParameterTypes().size() == 1;
+        return (bar || helper || piece) && method.getImplementation() != null;
     }
 
     /** Its rectangles are drawn by Wave: the same registers, the canvas becoming an argument. */
