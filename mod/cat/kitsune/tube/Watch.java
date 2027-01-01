@@ -163,16 +163,8 @@ public final class Watch {
         }
     }
 
-    private static String known, noted;
+    private static String known;
     private static long knownLength;
-
-    /** What skipping sees, written when it changes: no titles and no ids. */
-    private static void note(String id) {
-        List<long[]> found = segments();
-        String now = "skip: video " + (id == null ? "unknown" : "known") + ", length " + length / 1000
-                + " s, parts " + (found == null ? "none" : found.size()) + ", at " + position() / 10000 * 10 + " s";
-        if (!now.equals(noted)) Log.i(TAG, noted = now);
-    }
 
     static boolean playing() {
         return state != null && state.getState() == PlaybackState.STATE_PLAYING;
@@ -213,7 +205,6 @@ public final class Watch {
             Extras.count(context, "videos_", 1);
         }
         boolean on = Style.prefs(context).getBoolean("sponsor", false);
-        if (on) note(id);
         if (id == null || !on) {
             Skips.hide();
             return;

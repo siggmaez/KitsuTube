@@ -80,13 +80,6 @@ public final class Wave {
     private static boolean wave(Canvas canvas, float left, float top, float right, float bottom, Paint paint) {
         Context c = Watch.context;
         float height = bottom - top;
-        seen++;
-        if (paint != null && paint.getShader() == null && paint.getAlpha() > 0) {
-            last = " " + (int) left + "," + (int) top + "-" + (int) right + "," + (int) bottom + " #"
-                    + Integer.toHexString(paint.getColor());
-            if (played(paint) && right - left >= height * 2) strong = last;
-        }
-        report(c, canvas);
         if (c != null) Skips.bar(canvas, c, left, top, right, bottom);
         if (c == null || height <= 0 || right - left < height * 2 || !Style.prefs(c).getBoolean("wave", true)
                 || paint != null && paint.getXfermode() != null || !played(paint)) {
@@ -97,7 +90,6 @@ public final class Wave {
             left = Math.max(left, clip.left);
             right = Math.min(right, clip.right);
         }
-        kept++;
         if (right > left) pending.add(new float[] {left, right, (top + bottom) / 2, height});
         return true;
     }
@@ -114,25 +106,8 @@ public final class Wave {
         canvas.restore();
     }
 
-    private static int seen, kept, flushed;
-    private static long reported;
-    private static String last = "", strong = "";
-
-    /** While the bar is being looked into: every two seconds, what has reached this class. */
-    private static void report(Context c, Canvas canvas) {
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (c == null || now - reported < 2000) return;
-        reported = now;
-        android.util.Log.i("KitsuTube", "bar: pieces " + seen + ", waved " + kept + ", ends " + flushed
-                + ", wave " + Style.prefs(c).getBoolean("wave", true) + ", canvas " + canvas.getWidth() + "x"
-                + canvas.getHeight() + (canvas.isHardwareAccelerated() ? " hw" : " sw") + ", last" + last
-                + ", strong" + strong);
-    }
-
     private static void flush(Canvas canvas) {
         Context c = Watch.context;
-        flushed++;
-        report(c, canvas);
         if (c == null) return;
         if (pending.isEmpty()) {
             Skips.marks(canvas, c);
