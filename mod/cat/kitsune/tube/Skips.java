@@ -61,12 +61,18 @@ final class Skips {
     // ------------------------------------------------------------ the player's bar
 
     private static float left = Float.MAX_VALUE, right, middle, thick;
-    private static String drawn;
+    private static final java.util.HashSet<String> said = new java.util.HashSet<>();
+
+    /** Each different line once, for finding out why the bar has no marks; no more than forty. */
+    private static void once(String line) {
+        if (said.size() < 40 && said.add(line)) android.util.Log.i("KitsuTube", line);
+    }
     private static final Paint paint = new Paint();
 
     /** Every thin rectangle of the bar, so that the whole of it is known when it is done. */
     static void bar(Canvas canvas, Context c, float l, float t, float r, float b) {
         float height = b - t;
+        once("skip: piece of height " + (int) height + (r - l < height * 2 ? ", short" : ", long"));
         if (height <= 0 || height > 14 * c.getResources().getDisplayMetrics().density || r - l < height * 2) return;
         Rect clip = new Rect();
         if (canvas.getClipBounds(clip)) {
@@ -85,12 +91,12 @@ final class Skips {
         float from = left, to = right;
         left = Float.MAX_VALUE;
         right = 0;
+        once("skip: end of a pass, " + (to > from ? "width " + (int) (to - from) : "no pieces"));
         if (to - from < 40 || !Style.prefs(c).getBoolean("sponsor", false)) return;
         long whole = Watch.length();
         List<long[]> parts = Watch.segments();
         if (whole <= 0 || parts == null) return;
-        String now = "skip: bar " + (int) from + ".." + (int) to + " at " + (int) middle + ", parts " + parts.size();
-        if (!now.equals(drawn)) android.util.Log.i("KitsuTube", drawn = now);
+        once("skip: marks drawn, " + parts.size() + " parts, width " + (int) (to - from));
         float half = Math.max(thick, 3 * c.getResources().getDisplayMetrics().density) / 2;
         for (long[] part : parts) {
             int kind = (int) part[2];
