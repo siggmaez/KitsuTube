@@ -125,6 +125,19 @@ public final class Watch {
         }
     }
 
+    static long length() {
+        return length;
+    }
+
+    /** The segments of the video being watched, as start, end, kind; null while unknown. */
+    static List<long[]> segments() {
+        String id = currentId();
+        if (id == null) return null;
+        synchronized (parts) {
+            return parts.get(id);
+        }
+    }
+
     private static Object field(Object of, String name) throws Exception {
         if (of == null) return null;
         Field field = of.getClass().getDeclaredField(name);
@@ -176,28 +189,53 @@ public final class Watch {
             seenVideos++;
             Extras.count(context, "videos_", 1);
         }
-        if (id == null || !Style.prefs(context).getBoolean("sponsor", false)) return;
+        if (id == null || !Style.prefs(context).getBoolean("sponsor", false)) {
+            Skips.hide();
+            return;
+        }
         List<long[]> skip;
         synchronized (parts) {
             skip = parts.get(id);
             if (skip == null) {
                 parts.put(id, new ArrayList<>());
                 fetch(id);
+                Skips.hide();
                 return;
             }
         }
         long at = position();
+        long[] ask = null;
         for (long[] part : skip) {
             // not in the last half second of a part, or a seek that lands short would loop
             if (at < part[0] || at > part[1] - 500) continue;
-            session.getController().getTransportControls().seekTo(part[1]);
-            state = new PlaybackState.Builder(state)
-                    .setState(PlaybackState.STATE_PLAYING, part[1], state.getPlaybackSpeed()).build();
-            skipped++;
-            Extras.count(context, "skipped_", (int) ((part[1] - at) / 1000));
-            Toast.makeText(context, "Пропущена рекламная вставка", Toast.LENGTH_SHORT).show();
-            return;
+            int action = Skips.action(context, (int) part[2]);
+            if (action == Skips.AUTO) {
+                Skips.hide();
+                jump(part);
+                return;
+            }
+            if (action == Skips.ASK) ask = part;
         }
+        if (ask == null) {
+            Skips.hide();
+        } else {
+            long[] part = ask;
+            Skips.offer((int) part[2], () -> jump(part));
+        }
+    }
+
+    private static void jump(long[] part) {
+        if (session == null || state == null) return;
+        long at = position();
+        if (at > part[1]) return;
+        session.getController().getTransportControls().seekTo(part[1]);
+        state = new PlaybackState.Builder(state)
+                .setState(state.getState(), part[1], state.getPlaybackSpeed()).build();
+        skipped++;
+        int seconds = (int) Math.max(0, (part[1] - at) / 1000);
+        Extras.count(context, "skipped_", seconds);
+        Toast.makeText(context, "Пропущено: " + Skips.NAMES[(int) part[2]], Toast.LENGTH_SHORT).show();
+        Skips.effect(seconds);
     }
 
     /** Only the first four characters of the id's hash leave the phone. */
@@ -207,7 +245,7 @@ public final class Watch {
                 byte[] hash = MessageDigest.getInstance("SHA-256").digest(id.getBytes(StandardCharsets.UTF_8));
                 String prefix = String.format("%02x%02x", hash[0] & 0xff, hash[1] & 0xff);
                 HttpURLConnection link = (HttpURLConnection) new URL("https://sponsor.ajay.app/api/skipSegments/"
-                        + prefix + "?categories=%5B%22sponsor%22,%22selfpromo%22,%22interaction%22%5D")
+                        + prefix + "?categories=%5B%22" + String.join("%22,%22", Skips.IDS) + "%22%5D")
                         .openConnection();
                 link.setConnectTimeout(10000);
                 link.setReadTimeout(10000);
@@ -228,7 +266,10 @@ public final class Watch {
                         JSONObject segment = segments.getJSONObject(k);
                         if (!"skip".equals(segment.optString("actionType", "skip"))) continue;
                         JSONArray span = segment.getJSONArray("segment");
-                        found.add(new long[] {(long) (span.getDouble(0) * 1000), (long) (span.getDouble(1) * 1000)});
+                        int kind = Skips.kind(segment.optString("category"));
+                        if (kind < 0) continue;
+                        found.add(new long[] {(long) (span.getDouble(0) * 1000), (long) (span.getDouble(1) * 1000),
+                                kind});
                     }
                 }
                 synchronized (parts) {

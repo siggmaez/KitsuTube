@@ -80,6 +80,7 @@ public final class Wave {
     private static boolean wave(Canvas canvas, float left, float top, float right, float bottom, Paint paint) {
         Context c = Watch.context;
         float height = bottom - top;
+        if (c != null) Skips.bar(canvas, c, left, top, right, bottom);
         if (c == null || height <= 0 || right - left < height * 2 || !Style.prefs(c).getBoolean("wave", true)
                 || !played(paint)) {
             return false;
@@ -107,7 +108,11 @@ public final class Wave {
 
     private static void flush(Canvas canvas) {
         Context c = Watch.context;
-        if (pending.isEmpty() || c == null) return;
+        if (c == null) return;
+        if (pending.isEmpty()) {
+            Skips.marks(canvas, c);
+            return;
+        }
         float dp = c.getResources().getDisplayMetrics().density;
         float length = LENGTH_DP[length(c)] * dp, high = HIGH_DP[high(c)] * dp;
         line.setStyle(Paint.Style.STROKE);
@@ -127,6 +132,7 @@ public final class Wave {
             canvas.drawPath(path, line);
         }
         pending.clear();
+        Skips.marks(canvas, c);
     }
 
     /** The played part is painted in a strong colour or a gradient; the rest is grey. */

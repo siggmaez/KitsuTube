@@ -31,7 +31,9 @@ public final class SettingsActivity extends Activity {
             DOWNLOADS = 6, ABOUT = 7, PLAYER = 8, PRIVACY = 9, FUN = 10, STATS = 11, SERVICE = 12, TOGETHER = 13,
             AMBIENT = 14, BADGES = 15, ADMIN = 16,
             NET = 17, PLUGINS = 18, LOGS = 19, ACCOUNT = 20, PREMIUM = 21, HIDE = 22, FILTER = 23, SUBS = 24, WAVE = 25, AVATARS = 26, PLUGIN_PAGE = 27, MOTION = 28, TYPING = 29, ICONS = 30,
-            ALL_BADGES = 31, BYEDPI = 32, AI = 33;
+            ALL_BADGES = 31, BYEDPI = 32, AI = 33, SPONSOR = 34, SPONSOR_KIND = 35;
+    /** Which kind of segment the SPONSOR_KIND page is about. */
+    private static int sponsorKind;
     private Plugins.Shared pluginItem;
     private static final int PICK_BACKUP = 1, PICK_PLUGIN = 2, ALLOW_VPN = 3, ALLOW_AI_VPN = 5,
             PICK_FONT = 6, PICK_EMOJI = 7, PICK_STYLE = 8;
@@ -119,7 +121,8 @@ public final class SettingsActivity extends Activity {
     public void onBackPressed() {
         if (where == HOME) super.onBackPressed();
         else open(where >= DESIGN && where <= FONT || where == HIDE || where == SUBS || where == WAVE ? LOOK
-                : where == ALL_BADGES ? BADGES : where == BYEDPI ? NET : HOME);
+                : where == ALL_BADGES ? BADGES : where == BYEDPI ? NET : where == SPONSOR ? PLAYER
+                : where == SPONSOR_KIND ? SPONSOR : HOME);
     }
 
     @Override
@@ -194,6 +197,8 @@ public final class SettingsActivity extends Activity {
             case SUBS: subtitles(); break;
             case WAVE: wave(); break;
             case AVATARS: avatars(); break;
+            case SPONSOR: sponsor(); break;
+            case SPONSOR_KIND: sponsorKind(); break;
             case PLUGIN_PAGE: pluginPage(); break;
             default: home();
         }
@@ -676,13 +681,90 @@ public final class SettingsActivity extends Activity {
         note("Если в видео такого качества нет, включается самое высокое из тех, что есть. "
                 + "Меняется после перезапуска YouTube.");
         section("Рекламные вставки в видео");
-        group(flag("play", "Пропускать вставки", "Спонсоры и самореклама по базе SponsorBlock", "sponsor"));
-        note("При включении приложение спрашивает у sponsor.ajay.app вставки для видео: уходят только 4 знака "
-                + "хеша его номера. Реклама самого YouTube выключается в разделе Premium.");
+        group(go("play", "SponsorBlock", Style.prefs(this).getBoolean("sponsor", false)
+                ? "Включён · действия, цвета и эффекты" : "Выключен · действия, цвета и эффекты", SPONSOR));
         section("Нижняя панель");
         group(shortsGone(), flag("tune", "Кнопка Shorts", null, "hide_shorts"),
                 flag("tune", "Убрать «Подписки»", null, "hide_subs"),
                 flag("tune", "Убрать «Создать»", null, "hide_create"));
+    }
+
+    private void sponsor() {
+        back("SponsorBlock");
+        group(flag("play", "Пропускать вставки", "Реклама и вставки по базе SponsorBlock", "sponsor"));
+        note("При включении приложение спрашивает у sponsor.ajay.app вставки для видео: уходят только 4 знака "
+                + "хеша его номера. Реклама самого YouTube выключается в разделе Premium.");
+        section("Виды вставок");
+        View[] kinds = new View[Skips.IDS.length];
+        for (int i = 0; i < kinds.length; i++) {
+            final int kind = i;
+            kinds[i] = row("play", Skips.NAMES[i], Skips.ACTIONS[Skips.action(this, i)],
+                    dot(Skips.color(this, i), false), () -> {
+                        sponsorKind = kind;
+                        open(SPONSOR_KIND);
+                    });
+        }
+        group(kinds);
+        section("Эффект при пропуске");
+        View[] effects = new View[Effect.NAMES.length];
+        for (int i = 0; i < effects.length; i++) {
+            effects[i] = choice("sb_effect", i, Effect.chosen(this), Effect.NAMES[i], null);
+        }
+        group(effects);
+        if (Effect.chosen(this) != 0) {
+            group(row("play", "Посмотреть эффект", null, null, () -> {
+                int wide = getResources().getDisplayMetrics().widthPixels, high = wide * 9 / 16;
+                int top = (findViewById(android.R.id.content).getHeight() - high) / 2;
+                Effect.play(this, new android.graphics.Rect(0, top, wide, top + high), 34, true);
+            }));
+        }
+    }
+
+    private void sponsorKind() {
+        int kind = sponsorKind;
+        back(Skips.NAMES[kind]);
+        note(Skips.NOTES[kind]);
+        section("Что делать");
+        View[] actions = new View[Skips.ACTIONS.length];
+        for (int i = 0; i < actions.length; i++) {
+            actions[i] = choice("sb_a_" + Skips.IDS[kind], i, Skips.action(this, kind), Skips.ACTIONS[i],
+                    Skips.ACTION_NOTES[i]);
+        }
+        group(actions);
+        section("Цвет на полоске");
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(px(12), px(10), px(12), px(10));
+        LinearLayout line = null;
+        for (int i = 0; i < Skips.PALETTE.length; i++) {
+            if (i % 6 == 0) {
+                line = new LinearLayout(this);
+                grid.addView(line, gap(-1, -2, 0));
+            }
+            final int color = Skips.PALETTE[i];
+            android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
+            cell.addView(dot(color, color == Skips.color(this, kind)),
+                    new android.widget.FrameLayout.LayoutParams(px(34), px(34), Gravity.CENTER));
+            cell.setOnClickListener(v -> {
+                Style.put(this, "sb_c_" + Skips.IDS[kind], color);
+                show(false);
+            });
+            line.addView(cell, new LinearLayout.LayoutParams(0, px(48), 1f));
+        }
+        group(grid);
+    }
+
+    private View dot(int color, boolean chosen) {
+        ImageView view = new ImageView(this);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(color);
+        // a rim, so black shows on a dark page and white on a light one
+        round.setStroke(px(chosen ? 4 : 1), chosen ? Style.accent(this) : 0x80808080);
+        view.setBackground(round);
+        view.setMinimumWidth(px(22));
+        view.setMinimumHeight(px(22));
+        return view;
     }
 
     private SharedPreferences morphe() {

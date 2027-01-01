@@ -164,6 +164,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
         Streak.attach(activity.getWindow().getDecorView());
         Snow.attach(activity.getWindow().getDecorView(), true);
         if (activity.getClass().getName().startsWith("cat.kitsune.")) return;
+        Skips.screen(activity);
         Chrome.attach(activity);
         Glow.attach(activity);
         Motion.attach(activity);
@@ -292,7 +293,7 @@ final class Extras implements Application.ActivityLifecycleCallbacks {
     }
 
     @Override public void onActivityCreated(Activity a, Bundle b) {}
-    @Override public void onActivityPaused(Activity a) { Glow.detach(a); Motion.detach(a); Voice.detach(a); }
+    @Override public void onActivityPaused(Activity a) { Skips.hide(); Glow.detach(a); Motion.detach(a); Voice.detach(a); }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
     @Override public void onActivityDestroyed(Activity a) {}
 }
