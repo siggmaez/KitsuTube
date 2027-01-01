@@ -61,6 +61,7 @@ final class Skips {
     // ------------------------------------------------------------ the player's bar
 
     private static float left = Float.MAX_VALUE, right, middle, thick;
+    private static String drawn;
     private static final Paint paint = new Paint();
 
     /** Every thin rectangle of the bar, so that the whole of it is known when it is done. */
@@ -88,6 +89,8 @@ final class Skips {
         long whole = Watch.length();
         List<long[]> parts = Watch.segments();
         if (whole <= 0 || parts == null) return;
+        String now = "skip: bar " + (int) from + ".." + (int) to + " at " + (int) middle + ", parts " + parts.size();
+        if (!now.equals(drawn)) android.util.Log.i("KitsuTube", drawn = now);
         float half = Math.max(thick, 3 * c.getResources().getDisplayMetrics().density) / 2;
         for (long[] part : parts) {
             int kind = (int) part[2];

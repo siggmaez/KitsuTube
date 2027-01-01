@@ -145,10 +145,33 @@ public final class Watch {
         return field.get(of);
     }
 
+    /**
+     * The id is found by the title. YouTube can swap the title of a playing video for a translated
+     * one, which is not in the map: a video of the same length is then still the same video.
+     */
     static String currentId() {
         synchronized (ids) {
-            return title == null ? null : ids.get(title);
+            if (title == null) return null;
+            String id = ids.get(title);
+            if (id != null) {
+                known = id;
+                knownLength = length;
+                return id;
+            }
+            if (knownLength <= 0) knownLength = length;
+            return known != null && length > 0 && Math.abs(length - knownLength) < 2000 ? known : null;
         }
+    }
+
+    private static String known, noted;
+    private static long knownLength;
+
+    /** What skipping sees, written when it changes: no titles and no ids. */
+    private static void note(String id) {
+        List<long[]> found = segments();
+        String now = "skip: video " + (id == null ? "unknown" : "known") + ", length " + length / 1000
+                + " s, parts " + (found == null ? "none" : found.size()) + ", at " + position() / 10000 * 10 + " s";
+        if (!now.equals(noted)) Log.i(TAG, noted = now);
     }
 
     static boolean playing() {
@@ -189,7 +212,9 @@ public final class Watch {
             seenVideos++;
             Extras.count(context, "videos_", 1);
         }
-        if (id == null || !Style.prefs(context).getBoolean("sponsor", false)) {
+        boolean on = Style.prefs(context).getBoolean("sponsor", false);
+        if (on) note(id);
+        if (id == null || !on) {
             Skips.hide();
             return;
         }
@@ -232,6 +257,7 @@ public final class Watch {
         state = new PlaybackState.Builder(state)
                 .setState(state.getState(), part[1], state.getPlaybackSpeed()).build();
         skipped++;
+        Log.i(TAG, "skip: jumped from " + at / 1000 + " to " + part[1] / 1000 + " s");
         int seconds = (int) Math.max(0, (part[1] - at) / 1000);
         Extras.count(context, "skipped_", seconds);
         Toast.makeText(context, "Пропущено: " + Skips.NAMES[(int) part[2]], Toast.LENGTH_SHORT).show();
