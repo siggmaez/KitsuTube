@@ -26,10 +26,10 @@ final class News {
 
     /** Icon, name, what it is. Rewritten with every version that has something to tell. */
     private static final String[][] NEW = {
-            {"mic", "Голосовой ввод", "Русский, украинский, казахский и английский, прямо в телефоне"},
-            {"style", "Кнопки по стилю", "Печенья, вспышки и свои углы у кнопок самого YouTube"},
-            {"star", "Статусы", "Supporter, VIP и Premium за Telegram Stars: значок и плашка у ника"},
-            {"check", "Память", "Защита от зависаний, когда видеопамять начинает утекать"}};
+            {"play", "SponsorBlock", "Свой выбор для каждой вставки: пропускать, кнопка, только цвет"},
+            {"palette", "Цвета на полоске", "Рекламные куски видны на полоске, цвет можно поменять"},
+            {"motion", "Эффекты пропуска", "Быстрая перемотка, сгорание или глитч"},
+            {"check", "Исправлено", "Волна и куски видны и на видео с главами"}};
 
     static void offer(Activity activity) {
         if (showing || Updates.VERSION.equals(Style.prefs(activity).getString(SEEN, ""))) return;
@@ -79,7 +79,6 @@ final class News {
         LinearLayout list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
         for (String[] one : NEW) {
-            if (one[0].equals("play") && Game.over()) continue;
             LinearLayout card = new LinearLayout(c);
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(px(c, 16), px(c, 14), px(c, 14), px(c, 14));
